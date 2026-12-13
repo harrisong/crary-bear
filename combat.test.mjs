@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { StreetRun } from './combat.mjs';
+
+function sandbox(fighters=[0,1]) {
+  const run=new StreetRun({fighters,random:()=>.5});
+  run.delay=999;
+  return run;
+}
+function advance(run,seconds,inputs=[]) {
+  for(let t=0;t<seconds;t+=1/60)run.update(1/60,inputs);
+}
+function hit(run,p,kind='light') {
+  p.attack=null;run.startAttack(p,kind);
+  assert.ok(p.attack,`${kind} should start`);
+  run.resolveAttack(p,p.attack);
+  p.attack=null;
+}
+
+test('two players move independently and diagonal speed is normalized',()=>{
+  const run=sandbox(),[a,b]=run.players;
+  const startA={x:a.x,z:a.z},startB=b.x;
+  advance(run,.5,[{x:1,z:1},{x:-1}]);
+  assert.ok(a.x>startA.x && a.z>startA.z);
+  assert.ok(b.x<startB);
+  assert.ok(Math.hypot(a.x-startA.x,a.z-startA.z)<=a.def.speed*.53);
+  assert.equal(a.hp,a.def.hp);assert.equal(b.hp,b.def.hp);
+});
+
+test('melee respects depth, hits one time per attack, and cannot hurt a partner',()=>{
+  const run=sandbox(),p=run.players[0];p.x=0;p.z=0;
+  const near=run.spawnEnemy('punk',1.8,0),far=run.spawnEnemy('punk',1,3.5);
+  near.speed=far.speed=0;
+  const hp=near.hp,friendHp=run.players[1].hp;
+  run.update(1/60,[{light:true}]);advance(run,.2);
+  assert.equal(near.hp,hp-13);assert.equal(far.hp,far.maxHp);assert.equal(run.players[1].hp,friendHp);
+});
+
+test('three light attacks finish a chain; heavy breaks brute guard',()=>{
+  const run=sandbox(),p=run.players[0];p.x=0;p.z=0;
+  const e=run.spawnEnemy('brute',1,0);
+  hit(run,p);assert.equal(e.guard,true);assert.ok(e.hp>e.maxHp-13);
+  hit(run,p);run.startAttack(p,'light');assert.equal(p.attack.finisher,true);run.resolveAttack(p,p.attack);
+  assert.equal(e.guard,false);
+  const other=run.spawnEnemy('brute',1,0);hit(run,p,'heavy');assert.equal(other.guard,false);assert.ok(other.stun>.5);
+});
+
+test('dodge gives temporary invulnerability and has a cooldown',()=>{
+  const run=sandbox([0]),p=run.players[0];p.invuln=0;
+  run.update(1/60,[{dodge:true,x:1}]);const cooldown=p.dodgeCooldown;
+  run.damagePlayer(p,25,{x:p.x-1,z:p.z});assert.equal(p.hp,p.def.hp);
+  run.update(1/60,[{dodge:true}]);assert.ok(p.dodgeCooldown<cooldown);
+  advance(run,.5);run.damagePlayer(p,25,{x:p.x-1,z:p.z});assert.equal(p.hp,p.def.hp-25);
+});
+
+test('enemy windups lock their target area and can be dodged by movement',()=>{
+  const run=sandbox([0]),p=run.players[0];p.x=0;p.z=0;p.invuln=0;
+  const e=run.spawnEnemy('punk',1,0);e.cooldown=0;
+  run.update(1/60);assert.ok(e.attack);assert.equal(e.attack.x,0);
+  advance(run,.7,[{x:-1}]);assert.equal(p.hp,p.def.hp);
+});
+
+test('partner revive requires proximity and sustained hold',()=>{
+  const run=sandbox(),[a,b]=run.players;a.hp=0;a.down=25;a.x=0;a.z=0;b.x=6;b.z=0;
+  advance(run,2.1,[{},{revive:true}]);assert.equal(a.hp,0);
+  b.x=1;advance(run,1,[{},{revive:true}]);assert.equal(a.hp,0);assert.ok(a.revive>.9);
+  advance(run,1.1,[{},{revive:true}]);assert.equal(a.hp,a.def.hp*.45);assert.equal(run.revives,1);assert.ok(a.invuln>1);
+});
+
+test('alternating co-op hits charge a team blast; solo specials require meter',()=>{
+  const run=sandbox(),[a,b]=run.players;a.x=b.x=0;a.z=b.z=0;
+  const e=run.spawnEnemy('boss',1,0);e.hp=e.maxHp=10000;
+  for(let i=0;i<10;i++){e.x=1;hit(run,i%2?b:a);}
+  assert.equal(run.sync,100);
+  a.sp=0;run.startAttack(a,'special');assert.equal(a.attack.team,true);assert.equal(run.sync,0);
+  const solo=sandbox([0]);solo.players[0].sp=99;solo.startAttack(solo.players[0],'special');assert.equal(solo.players[0].attack,null);
+  solo.players[0].sp=100;solo.startAttack(solo.players[0],'special');assert.equal(solo.players[0].sp,0);
+});
+
+test('crates drop healing that is collected only by injured standing players',()=>{
+  const run=sandbox([0]),p=run.players[0],c=run.crates[0];p.x=c.x-.8;p.z=c.z;
+  hit(run,p,'heavy');assert.ok(c.hp<=0);assert.equal(run.pickups.length,1);
+  run.update(.01);assert.equal(run.pickups.length,1);
+  p.hp-=40;run.update(.01);assert.equal(run.pickups.length,0);assert.equal(p.hp,p.def.hp-5);
+});
+
+test('nine waves progress across three blocks and the final boss ends the run',()=>{
+  const run=new StreetRun({fighters:[0],random:()=>.5});
+  let waves=0,sawBoss=false;
+  while(run.status==='playing' && waves<12){
+    while(run.delay>0)run.update(.05);
+    waves++;sawBoss ||= run.enemies.some(e=>e.type==='boss');
+    run.enemies.forEach(e=>{e.dead=true;e.hp=0;});run.update(.01);
+  }
+  assert.equal(waves,9);assert.equal(run.stage,2);assert.equal(sawBoss,true);assert.equal(run.status,'won');
+  const elapsed=run.elapsed;advance(run,1);assert.equal(run.elapsed,elapsed);
+});
+
+test('all down is game over; a fresh run resets every gameplay system',()=>{
+  const run=sandbox();run.players.forEach(p=>p.hp=0);run.update(.01);assert.equal(run.status,'lost');
+  const fresh=new StreetRun();assert.equal(fresh.score,0);assert.equal(fresh.sync,0);assert.equal(fresh.wave,0);assert.equal(fresh.enemies.length,0);
+  assert.ok(fresh.players.every(p=>p.hp===p.def.hp));
+});

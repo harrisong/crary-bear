@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Crary Bear — Character Rig Checks</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#14202d;color:#eef2f4;font:14px system-ui,sans-serif}header{padding:24px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}h1{font-size:20px;margin:0}a{color:#dfff64}select,button{padding:8px;background:#263745;color:white;border:1px solid #5b697b}canvas{display:block;width:100%}.names{display:grid;grid-template-columns:repeat(5,1fr);text-align:center;color:#dfff64;margin:0 3%}#results{white-space:pre-wrap;padding:24px;line-height:1.7}p{margin:0 24px;color:#aebed0}
+  </style>
+  <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+  <header><h1>Character model &amp; rig checks</h1><a href="../">Back to game</a><label>Models <select id="asset"><option value="refined">Refined</option><option value="original">Original</option></select></label><label>Preview <select id="pose"><option value="walk">Walk</option><option value="idle">Idle</option><option value="light">Light attack</option><option value="heavy">Heavy attack</option><option value="special">Special</option><option value="dodge">Dodge</option><option value="down">Downed</option></select></label><button id="pause">Freeze pose</button></header>
+  <canvas id="preview"></canvas>
+  <div class="names"><b>Andy</b><b>Angus</b><b>小女子</b><b>Gary</b><b>Quokka</b></div>
+  <pre id="results" role="status">Loading the five painted meshes and checking their rigs…</pre>
+  <p>Compare original and refined assets under the same lights. Checks rest-pose fidelity, normalized weights, hand/foot deformation, co-op isolation, disposal ownership, and refined texture-seam normals. Preview movement runs in place.</p>
+  <script type="module" src="./character-rig.js"></script>
+</body>
+</html>

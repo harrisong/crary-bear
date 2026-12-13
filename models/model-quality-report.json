@@ -1,0 +1,160 @@
+{
+  "refinement_version": 1,
+  "characters": [
+    {
+      "source": "andy_painted.glb",
+      "output": "andy_refined.glb",
+      "bytes": 14249288,
+      "meshes": [
+        {
+          "vertices": 203588,
+          "geometric_vertices": 134928,
+          "triangles_before": 269856,
+          "triangles_after": 269840,
+          "degenerate_triangles_removed": 16,
+          "max_displacement_percent_height": 0.15,
+          "mean_displacement_percent_height": 0.0473,
+          "uv_layout_preserved": true,
+          "welded_normal_seams": true,
+          "texture_resolution": [
+            2048,
+            2048
+          ],
+          "roughness_resolution": [
+            1024,
+            1024
+          ],
+          "texture_channels": [
+            "cleaned_albedo",
+            "roughness",
+            "nonmetallic"
+          ]
+        }
+      ]
+    },
+    {
+      "source": "angus_painted.glb",
+      "output": "angus_refined.glb",
+      "bytes": 19751856,
+      "meshes": [
+        {
+          "vertices": 300972,
+          "geometric_vertices": 196563,
+          "triangles_before": 393128,
+          "triangles_after": 393109,
+          "degenerate_triangles_removed": 19,
+          "max_displacement_percent_height": 0.15,
+          "mean_displacement_percent_height": 0.05293,
+          "uv_layout_preserved": true,
+          "welded_normal_seams": true,
+          "texture_resolution": [
+            2048,
+            2048
+          ],
+          "roughness_resolution": [
+            1024,
+            1024
+          ],
+          "texture_channels": [
+            "cleaned_albedo",
+            "roughness",
+            "nonmetallic"
+          ]
+        }
+      ]
+    },
+    {
+      "source": "xiaonu_painted.glb",
+      "output": "xiaonu_refined.glb",
+      "bytes": 15323704,
+      "meshes": [
+        {
+          "vertices": 201586,
+          "geometric_vertices": 132534,
+          "triangles_before": 265072,
+          "triangles_after": 265059,
+          "degenerate_triangles_removed": 13,
+          "max_displacement_percent_height": 0.15,
+          "mean_displacement_percent_height": 0.05337,
+          "uv_layout_preserved": true,
+          "welded_normal_seams": true,
+          "texture_resolution": [
+            2048,
+            2048
+          ],
+          "roughness_resolution": [
+            1024,
+            1024
+          ],
+          "texture_channels": [
+            "cleaned_albedo",
+            "roughness",
+            "nonmetallic"
+          ]
+        }
+      ]
+    },
+    {
+      "source": "gary_painted.glb",
+      "output": "gary_refined.glb",
+      "bytes": 14524248,
+      "meshes": [
+        {
+          "vertices": 188961,
+          "geometric_vertices": 125544,
+          "triangles_before": 251104,
+          "triangles_after": 251094,
+          "degenerate_triangles_removed": 10,
+          "max_displacement_percent_height": 0.15,
+          "mean_displacement_percent_height": 0.05389,
+          "uv_layout_preserved": true,
+          "welded_normal_seams": true,
+          "texture_resolution": [
+            2048,
+            2048
+          ],
+          "roughness_resolution": [
+            1024,
+            1024
+          ],
+          "texture_channels": [
+            "cleaned_albedo",
+            "roughness",
+            "nonmetallic"
+          ]
+        }
+      ]
+    },
+    {
+      "source": "quokka_painted.glb",
+      "output": "quokka_refined.glb",
+      "bytes": 19510424,
+      "meshes": [
+        {
+          "vertices": 289037,
+          "geometric_vertices": 191007,
+          "triangles_before": 382020,
+          "triangles_after": 382000,
+          "degenerate_triangles_removed": 20,
+          "max_displacement_percent_height": 0.15,
+          "mean_displacement_percent_height": 0.04836,
+          "uv_layout_preserved": true,
+          "welded_normal_seams": true,
+          "texture_resolution": [
+            2048,
+            2048
+          ],
+          "roughness_resolution": [
+            1024,
+            1024
+          ],
+          "texture_channels": [
+            "cleaned_albedo",
+            "roughness",
+            "nonmetallic"
+          ]
+        }
+      ]
+    }
+  ]
+}

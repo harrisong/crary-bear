@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090e19">
+  <title>Crary Bear — After Dark</title>
+  <link rel="stylesheet" href="./street.css">
+  <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+  <canvas id="game" aria-label="Crary Bear 3D street fighting arena"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+  <div id="load-status" role="status">Lighting up the district…</div>
+  <main id="menu" class="screen">
+    <header class="masthead"><a class="wordmark" href="./">CB<span> / </span>CRARY BEAR</a><div class="edition">AFTER DARK <span>VOL. 01</span></div></header>
+    <section class="hero-copy">
+      <p class="eyebrow"><span class="live-dot"></span> COUCH CO-OP · STREET BRAWLER</p>
+      <h1>SMALL BEARS.<br>BIG <em>TROUBLE.</em></h1>
+      <p class="intro">The district belongs to the crew.<br>Grab a friend. Hit the streets. Take it back.</p>
+      <div class="district-tag"><span>01 / NIGHT MARKET</span><span>雨夜 · MIDNIGHT</span></div>
+    </section>
+    <section class="crew-panel" aria-label="Set up your game">
+      <div class="section-heading"><h2>BUILD YOUR CREW</h2><span>01 — 02 PLAYERS</span></div>
+      <div class="segmented" id="mode-select" aria-label="Game mode"><button data-mode="solo">SOLO RUN</button><button data-mode="coop" class="selected" aria-pressed="true">CO-OP RUN <small>2P</small></button></div>
+      <div class="player-tabs"><button id="select-p1" class="active">01 <span id="p1-choice">ANDY</span></button><button id="select-p2">02 <span id="p2-choice">ANGUS</span></button><span id="select-hint">PICK PLAYER 1</span></div>
+      <div id="roster" class="roster"></div><div id="fighter-info" class="fighter-info"></div>
+      <div class="run-settings"><label>DIFFICULTY <select id="difficulty"><option value="easy">CHILL</option><option value="normal" selected>STREET</option><option value="hard">HARDCORE</option></select></label><label>VISUALS <select id="quality"><option value="high">HIGH</option><option value="low">PERFORMANCE</option></select></label></div>
+      <button id="start" class="primary">HIT THE STREETS <span>↗</span></button><p class="join-note">Shared keyboard or up to 2 controllers · Local co-op</p>
+    </section>
+    <footer class="menu-footer"><button id="open-help">HOW TO PLAY <span>↗</span></button><span>THREE BLOCKS. ONE CREW. NO BACKING DOWN.</span><button id="sound-menu">SOUND ON</button></footer>
+  </main>
+  <section id="hud" hidden aria-label="Game status">
+    <div class="hud-top"><div id="player-huds"></div><div class="run-status"><span id="district-name">NIGHT MARKET</span><strong id="score">000000</strong><small id="best-score">BEST 000000</small></div></div>
+    <div class="objective"><span id="stage-number">01 / 03</span><div><strong id="objective-title">TAKE BACK THE BLOCK</strong><small id="wave-label">WAVE 1 / 3</small></div><button id="pause-button" aria-label="Pause game">Ⅱ</button></div>
+    <div id="boss-hud" hidden><div><span>THE COLLECTOR</span><span id="boss-phase">DISTRICT ENFORCER</span></div><div class="bar"><i id="boss-health"></i></div></div>
+    <div id="combo"><strong id="combo-count">0</strong><div><b id="combo-rank">GOOD COMPANY</b><small>CREW COMBO</small></div></div>
+    <div id="announcement" role="status"><small id="announcement-kicker"></small><strong id="announcement-title"></strong></div>
+    <div id="world-labels"></div>
+    <div class="hud-bottom"><div id="control-hint"><b>WASD</b> MOVE <b>F / G</b> HIT <b>SPACE</b> DODGE <b>H</b> SPECIAL <b>R</b> REVIVE</div><div class="team-meter"><span>CREW SYNC <b id="sync-label">FIGHT TOGETHER</b></span><div class="bar"><i id="sync-fill"></i></div></div></div>
+    <div id="touch-controls" aria-label="Touch controls"><div class="touch-pad"><button data-touch="KeyW" aria-label="Move up">↑</button><button data-touch="KeyA" aria-label="Move left">←</button><button data-touch="KeyS" aria-label="Move down">↓</button><button data-touch="KeyD" aria-label="Move right">→</button></div><div class="touch-actions"><button data-touch="KeyR">REVIVE</button><button data-touch="Space">DODGE</button><button data-touch="KeyH">SPECIAL</button><button data-touch="KeyG">HEAVY</button><button data-touch="KeyF">HIT</button></div></div>
+  </section>
+  <section id="pause-screen" class="modal" hidden aria-label="Paused"><div class="modal-card"><p class="eyebrow">TAKE A BREATHER</p><h2>STREETS ON HOLD.</h2><p>The crew will wait.</p><button id="resume" class="primary">BACK TO THE FIGHT ↗</button><button id="pause-help" class="secondary">CONTROLS</button><button id="sound-pause" class="secondary">SOUND ON</button><button id="quit" class="text-button">RETURN TO CREW SELECT</button></div></section>
+  <section id="result-screen" class="modal" hidden aria-label="Run results"><div class="modal-card result-card"><p id="result-kicker" class="eyebrow">RUN COMPLETE</p><h2 id="result-title">DISTRICT RECLAIMED.</h2><p id="result-description"></p><div id="result-stats"></div><button id="retry" class="primary">RUN IT BACK ↗</button><button id="result-menu" class="secondary">CREW SELECT</button></div></section>
+  <section id="help-screen" class="modal" hidden aria-label="How to play"><div class="modal-card help-card"><p class="eyebrow">BETTER TOGETHER</p><h2>LEARN THE STREETS.</h2><div class="control-table"><div><h3>ACTION</h3><p>Move</p><p>Light / heavy</p><p>Dodge</p><p>Special</p><p>Hold to revive</p></div><div><h3>PLAYER 1</h3><p>W A S D</p><p>F / G</p><p>Space</p><p>H</p><p>R</p></div><div><h3>PLAYER 2</h3><p>Arrow keys</p><p>J / K</p><p>Right Shift</p><p>L</p><p>Enter</p></div><div><h3>CONTROLLER</h3><p>Left stick / D-pad</p><p>X / Y</p><p>A / LT</p><p>B / RT</p><p>Hold RB</p></div></div><ul><li>Chain three light hits for a finisher. Heavy attacks break guards.</li><li>Red circles warn of an attack. Dodge through danger.</li><li>Alternate hits with your partner to build Crew Sync. At full sync, a special becomes a team blast.</li><li>Stand next to a downed partner and hold revive. Clear waves for recovery; smash crates for food.</li><li>Clear three blocks and defeat The Collector. Esc / controller Start pauses.</li></ul><p class="muted">Controllers follow connection order. One controller controls P1; P2 can use the keyboard. Touch controls operate P1.</p><button id="close-help" class="primary">GOT IT ↗</button></div></section>
+  <noscript>This game requires JavaScript and a WebGL-capable browser.</noscript>
+  <script type="module" src="./street.js"></script>
+</body>
+</html>

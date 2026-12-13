@@ -1,0 +1,241 @@
+// Deterministic, renderer-independent combat. All gameplay timers use simulation time.
+export const FIGHTERS = [
+  { id:'andy', name:'Andy', icon:'🧸', role:'THE ALL-ROUNDER', desc:'Fast paws. Big heart. A three-hit combo that means business.', hp:120, speed:6.5, power:1, size:1, color:0xdba654 },
+  { id:'angus', name:'Angus', icon:'🐻', role:'THE HEAVY HITTER', desc:'Built like a wall. Hits like a freight train.', hp:170, speed:5.1, power:1.35, size:1.18, color:0x88542d },
+  { id:'xiaonu', name:'小女子', icon:'👧', role:'THE SPEED DEMON', desc:'Lightning footwork. Get in, throw down, get out.', hp:105, speed:7.6, power:1.05, size:.94, color:0xe986a1 },
+  { id:'gary', name:'Gary', icon:'🧑', role:'THE STREET ACE', desc:'Cool under pressure. A little extra reach goes a long way.', hp:135, speed:6, power:1.15, size:1.04, color:0x508cdf },
+  { id:'quokka', name:'Quokka', icon:'🦘', role:'THE SURVIVOR', desc:'Still smiling. Still standing. The last one to leave.', hp:190, speed:5.6, power:.95, size:.98, color:0xb49b6c },
+];
+export const BLOCKS = ['NIGHT MARKET', 'NEON UNDERPASS', 'THE LAST BLOCK'];
+export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const distance = (a,b) => Math.hypot(a.x-b.x, a.z-b.z);
+const direction = (a,b) => { const d = distance(a,b) || 1; return { x:(b.x-a.x)/d, z:(b.z-a.z)/d }; };
+
+export class StreetRun {
+  constructor({ fighters=[0,1], difficulty='normal', random=Math.random } = {}) {
+    this.random = random;
+    this.difficulty = difficulty;
+    this.multiplier = difficulty === 'easy' ? .7 : difficulty === 'hard' ? 1.35 : 1;
+    this.players = fighters.map((index,i) => ({
+      id:`p${i}`, index:i, def:FIGHTERS[index], x:-2+i*4, z:1, facing:i ? -1:1,
+      hp:FIGHTERS[index].hp, sp:30, dodge:0, dodgeCooldown:0, invuln:1.5,
+      attack:null, buffer:null, chain:0, chainTimer:0, down:0, revive:0,
+      moving:false, walk:0, hurt:0, dx:0, dz:0,
+    }));
+    this.enemies = []; this.crates = []; this.pickups = []; this.events = [];
+    this.stage = 0; this.wave = 0; this.delay = 1.8; this.elapsed = 0;
+    this.score = 0; this.combo = 0; this.bestCombo = 0; this.comboTimer = 0;
+    this.sync = 0; this.lastHitter = null; this.kills = 0; this.revives = 0;
+    this.status = 'playing'; this.serial = 0;
+    this.makeCrates();
+    this.emit('announce', { title:'TAKE BACK THE BLOCK', kicker:'01 / NIGHT MARKET' });
+  }
+  emit(type, data={}) { this.events.push({ type, ...data }); }
+  drainEvents() { return this.events.splice(0); }
+  makeCrates() {
+    this.crates = [-11,11].map((x,i) => ({ id:`c${this.stage}-${i}`, x, z:i ? -2.8:2.8, hp:28 }));
+  }
+  spawnEnemy(type, x, z) {
+    const boss = type === 'boss', brute = type === 'brute', runner = type === 'runner';
+    const hp = (boss ? 530 : brute ? 105 : runner ? 46 : 65) * this.multiplier * (this.players.length === 2 ? 1.25 : 1);
+    const e = { id:`e${this.serial++}`, type, x, z, hp, maxHp:hp, facing:-Math.sign(x),
+      speed:boss ? 2.2 : runner ? 4.3 : brute ? 1.9 : 2.8, cooldown:1+this.random(),
+      attack:null, stun:0, hurt:0, dead:false, moving:false, walk:0, enraged:false,
+      guard:type === 'brute', size:boss ? 1.65 : brute ? 1.2 : runner ? .88 : 1,
+    };
+    this.enemies.push(e);
+    return e;
+  }
+  spawnWave() {
+    this.wave++;
+    this.enemies = [];
+    const bossWave = this.stage === 2 && this.wave === 3;
+    const count = bossWave ? (this.players.length === 2 ? 4:3) : 2 + this.stage + this.wave + (this.players.length-1)*2;
+    for (let i=0; i<count; i++) {
+      const type = bossWave && i === 0 ? 'boss' : (i+this.wave+this.stage)%4 === 0 ? 'brute' : i%3 === 1 ? 'runner':'punk';
+      this.spawnEnemy(type, (i%2 ? -1:1)*(12+this.random()*3), -3+this.random()*6);
+    }
+    this.emit('wave', { stage:this.stage, wave:this.wave });
+    this.emit('announce', { title:bossWave ? 'THE COLLECTOR' : `WAVE ${this.wave}`, kicker:bossWave ? 'THIS IS HIS LAST STOP' : `${BLOCKS[this.stage]} / STAY TOGETHER` });
+  }
+  update(dt, inputs=[]) {
+    if (this.status !== 'playing') return;
+    dt = clamp(dt,0,.05);
+    this.elapsed += dt;
+    this.comboTimer = Math.max(0,this.comboTimer-dt);
+    if (!this.comboTimer) { this.combo = 0; this.lastHitter = null; }
+    this.players.forEach((p,i) => this.updatePlayer(p, inputs[i] || {}, dt));
+    if (this.players.every(p => p.hp <= 0)) { this.finish(false); return; }
+    this.updateRevives(inputs,dt);
+    this.enemies.forEach(e => this.updateEnemy(e,dt));
+    // Separate enemy bodies so silhouettes and attack telegraphs stay readable.
+    for (let i=0;i<this.enemies.length;i++) for (let j=i+1;j<this.enemies.length;j++) {
+      const a=this.enemies[i], b=this.enemies[j];
+      if (a.dead || b.dead) continue;
+      const d=distance(a,b);
+      if (d<1.1 && d>.001) { const push=(1.1-d)*dt*3, v=direction(a,b); a.x-=v.x*push; a.z-=v.z*push; b.x+=v.x*push; b.z+=v.z*push; }
+    }
+    for (const item of this.pickups) {
+      item.life-=dt;
+      const p=this.players.find(p=>p.hp>0 && p.hp<p.def.hp && distance(p,item)<1.1);
+      if (p && item.life>0) { p.hp=Math.min(p.def.hp,p.hp+35); item.life=0; this.emit('heal',{ x:p.x,z:p.z,text:'+35 HP' }); }
+    }
+    this.pickups=this.pickups.filter(p=>p.life>0);
+    if (this.delay>0) {
+      this.delay-=dt;
+      if (this.delay<=0) this.spawnWave();
+    } else if (this.enemies.every(e=>e.dead)) this.clearWave();
+  }
+  updatePlayer(p, input, dt) {
+    for (const key of ['invuln','dodgeCooldown','chainTimer','hurt']) p[key]=Math.max(0,p[key]-dt);
+    p.moving=false;
+    if (p.hp<=0) { p.down=Math.max(0,p.down-dt); p.attack=null; p.buffer=null; return; }
+    p.sp=Math.min(100,p.sp+dt*1.8);
+    if (p.buffer) { p.buffer.life-=dt; if (p.buffer.life<=0) p.buffer=null; }
+    if (input.light || input.heavy || input.special) p.buffer={ kind:input.special?'special':input.heavy?'heavy':'light',life:.2 };
+    let mx=input.x || 0, mz=input.z || 0;
+    const mag=Math.hypot(mx,mz); if (mag>1) { mx/=mag; mz/=mag; }
+    if (input.dodge && !p.dodgeCooldown) {
+      p.dodge=.28; p.dodgeCooldown=.85; p.invuln=.36; p.attack=null;
+      p.dx=mag ? mx:p.facing; p.dz=mag ? mz:0;
+      this.emit('dodge',{ player:p.id,x:p.x,z:p.z });
+    }
+    if (p.dodge>0) {
+      p.dodge-=dt; p.x+=p.dx*17*dt; p.z+=p.dz*17*dt;
+    } else {
+      if (!p.attack && p.buffer) { const kind=p.buffer.kind; p.buffer=null; this.startAttack(p,kind); }
+      if (p.attack) {
+        const a=p.attack; a.time+=dt;
+        if (!a.hit && a.time>=a.windup) { a.hit=true; this.resolveAttack(p,a); }
+        if (a.time>=a.duration) p.attack=null;
+      }
+      if (!p.attack && !input.revive) {
+        p.x+=mx*p.def.speed*dt; p.z+=mz*p.def.speed*.8*dt;
+        p.moving=mag>.05; if (Math.abs(mx)>.1) p.facing=Math.sign(mx);
+      }
+    }
+    p.x=clamp(p.x,-16,16); p.z=clamp(p.z,-4,4);
+    p.walk+=dt*(p.moving ? 11:2);
+  }
+  startAttack(p,kind) {
+    if (kind==='special' && p.sp<100 && this.sync<100) { this.emit('float',{x:p.x,z:p.z,text:'CHARGING',color:'#a7b3c7'}); return; }
+    if (kind==='special') {
+      const team=this.sync>=100 && this.players.length>1 && this.players.every(q=>q.hp>0);
+      // Team specials require a standing partner; otherwise spend personal meter.
+      if (!team && p.sp<100) return;
+      if (team) this.sync=0; else p.sp=0;
+      p.invuln=1;
+      p.attack={kind,team,time:0,windup:.18,duration:.85,hit:false,damage:team?105:72,range:team?12:6.5};
+      this.emit('announce',{title:team?'BETTER TOGETHER!':'BEAR KNUCKLE!',kicker:team?'CREW SYNC / UNLEASHED':`${p.def.name.toUpperCase()} / SPECIAL`});
+    } else {
+      p.chain = kind==='light' ? (p.chainTimer>0 ? p.chain%3+1:1):0;
+      p.chainTimer=.95;
+      const finisher=p.chain===3;
+      p.attack={kind,finisher,time:0,windup:kind==='heavy'?.22:.09,duration:kind==='heavy'?.55:finisher?.4:.26,hit:false,damage:kind==='heavy'?30:finisher?25:13,range:(kind==='heavy'?3.1:2.7)+(p.def.id==='gary'?.35:0)};
+      // Gentle auto-facing assist without erasing depth positioning.
+      const target=this.enemies.filter(e=>!e.dead && Math.abs(e.z-p.z)<1.6 && distance(p,e)<3.5).sort((a,b)=>distance(p,a)-distance(p,b))[0];
+      if (target) p.facing=Math.sign(target.x-p.x) || p.facing;
+    }
+    this.emit('swing',{player:p.id,kind});
+  }
+  resolveAttack(p,a) {
+    const radial=a.kind==='special';
+    this.emit('strike',{player:p.id,x:p.x,z:p.z,facing:p.facing,kind:a.kind,team:a.team,finisher:a.finisher,range:a.range});
+    const canHit = e => radial ? distance(p,e)<=a.range : Math.abs(e.z-p.z)<1.55 && Math.abs(e.x-p.x)<=a.range && (e.x-p.x)*p.facing>-.55;
+    for (const e of this.enemies) {
+      if (e.dead || !canHit(e)) continue;
+      const blocked=e.guard && a.kind==='light' && !a.finisher && e.stun<=0;
+      const damage=a.damage*p.def.power*(blocked?.22:1);
+      if (e.guard && !blocked) { e.guard=false; this.emit('float',{x:e.x,z:e.z,text:'GUARD BREAK',color:'#6fe4ed'}); }
+      e.hp=Math.max(0,e.hp-damage); e.hurt=.18;
+      if (!blocked) { e.stun=e.type==='boss'?.16:a.kind==='heavy'?.65:.34; e.attack=null; }
+      e.x=clamp(e.x+p.facing*(blocked?.1:radial?1.8:a.finisher?1.3:.35),-16,16);
+      p.sp=Math.min(100,p.sp+(blocked?2:7));
+      this.combo++; this.bestCombo=Math.max(this.bestCombo,this.combo); this.comboTimer=3;
+      if (this.players.length>1 && this.lastHitter!==null && this.lastHitter!==p.id) this.sync=Math.min(100,this.sync+12);
+      this.lastHitter=p.id;
+      this.score+=Math.round(damage)*(1+Math.floor(this.combo/10));
+      this.emit('hit',{x:e.x,z:e.z,damage:Math.round(damage),blocked,heavy:a.kind!=='light'||a.finisher,player:p.id});
+      if (!e.hp) { e.dead=true; e.attack=null; this.kills++; this.score+=e.type==='boss'?2500:150; this.emit('ko',{id:e.id,x:e.x,z:e.z}); }
+    }
+    for (const c of this.crates) if (c.hp>0 && canHit(c)) {
+      c.hp-=a.damage*p.def.power;
+      this.emit('hit',{x:c.x,z:c.z,damage:0,heavy:false,player:p.id});
+      if (c.hp<=0) { this.pickups.push({id:`food-${c.id}`,x:c.x,z:c.z,life:30}); this.emit('break',{x:c.x,z:c.z}); }
+    }
+  }
+  updateEnemy(e,dt) {
+    if (e.dead) return;
+    e.hurt=Math.max(0,e.hurt-dt); e.cooldown=Math.max(0,e.cooldown-dt);
+    e.moving=false;
+    if (e.stun>0) { e.stun-=dt; return; }
+    const targets=this.players.filter(p=>p.hp>0);
+    const target=targets.sort((a,b)=>distance(e,a)-distance(e,b))[0];
+    if (!target) return;
+    if (e.type==='boss' && e.hp<e.maxHp*.5 && !e.enraged) {
+      e.enraged=true; e.speed=3.2;
+      this.emit('announce',{title:'NO MORE GAMES.',kicker:'THE COLLECTOR / ENRAGED'});
+    }
+    if (e.attack) {
+      const a=e.attack; a.time+=dt;
+      if (!a.hit && a.time>=a.windup) {
+        a.hit=true;
+        this.emit('enemyStrike',{x:a.x,z:a.z,radius:a.radius,boss:e.type==='boss'});
+        for (const p of this.players) if (p.hp>0 && distance(p,a)<a.radius) this.damagePlayer(p,(e.type==='boss'?24:e.type==='brute'?17:10)*this.multiplier,e);
+      }
+      if (a.time>a.windup+.45) { e.attack=null; e.cooldown=e.enraged?.65:1.05; }
+      return;
+    }
+    const d=distance(e,target);
+    e.facing=Math.sign(target.x-e.x)||e.facing;
+    if (d>1.8) {
+      const v=direction(e,target), speed=e.speed*(d>9?1.25:1);
+      e.x+=v.x*speed*dt; e.z+=v.z*speed*dt; e.moving=true; e.walk+=dt*9;
+    } else if (!e.cooldown && this.enemies.filter(q=>q.attack && !q.attack.hit).length<(this.players.length+1)) {
+      const boss=e.type==='boss';
+      e.attack={time:0,windup:boss?.85:e.type==='runner'?.45:.65,hit:false,
+        x:boss?e.x:target.x,z:boss?e.z:target.z,radius:boss?3.6:1.45};
+      this.emit('telegraph',{id:e.id});
+    }
+    e.x=clamp(e.x,-16,16); e.z=clamp(e.z,-4,4);
+  }
+  damagePlayer(p,damage,source) {
+    if (p.invuln>0 || p.hp<=0) return;
+    p.hp=Math.max(0,p.hp-damage); p.invuln=.7; p.hurt=.25; p.attack=null; p.revive=0;
+    const v=direction(source,p); p.x=clamp(p.x+v.x*.6,-16,16); p.z=clamp(p.z+v.z*.6,-4,4);
+    this.comboTimer=Math.min(this.comboTimer,.6);
+    this.emit('playerHit',{player:p.id,x:p.x,z:p.z,damage:Math.round(damage)});
+    if (!p.hp) { p.down=25; this.emit('announce',{title:`${p.def.name.toUpperCase()} IS DOWN`,kicker:this.players.length>1?'STAY CLOSE / HOLD REVIVE':'END OF THE ROAD'}); }
+  }
+  updateRevives(inputs,dt) {
+    for (const down of this.players) {
+      if (down.hp>0) continue;
+      const helper=this.players.find(p=>p!==down && p.hp>0 && !p.attack && p.dodge<=0 && inputs[p.index]?.revive && distance(p,down)<2.3 && down.down>0);
+      down.revive=helper ? down.revive+dt:Math.max(0,down.revive-dt*.7);
+      if (down.revive>=2) {
+        down.hp=down.def.hp*.45; down.invuln=2; down.down=0; down.revive=0; this.revives++;
+        this.emit('heal',{x:down.x,z:down.z,text:'BACK IN IT'});
+      }
+    }
+  }
+  clearWave() {
+    if (this.stage===2 && this.wave===3) { this.finish(true); return; }
+    this.score+=500;
+    for (const p of this.players) {
+      p.hp=Math.min(p.def.hp,Math.max(p.hp,p.def.hp*.35)+15); p.down=0; p.revive=0; p.invuln=2; p.sp=Math.min(100,p.sp+15);
+    }
+    if (this.wave===3) {
+      this.stage++; this.wave=0; this.makeCrates(); this.pickups=[];
+      this.emit('stage',{stage:this.stage});
+      this.emit('announce',{title:BLOCKS[this.stage],kicker:`0${this.stage+1} / KEEP THE CREW MOVING`});
+      this.delay=3.8;
+    } else {
+      this.emit('announce',{title:'BLOCK’S LOOKING BETTER.',kicker:'WAVE CLEAR / HEALTH RESTORED'}); this.delay=2.8;
+    }
+  }
+  finish(won) {
+    this.status=won?'won':'lost';
+    if (won) this.score+=5000+Math.max(0,Math.round(900-this.elapsed))*10;
+    this.emit('finish',{won});
+  }
+}

@@ -1,0 +1,105 @@
+# Crary Bear: After Dark
+
+A playable 3D arcade street-brawler vertical slice built from the original Crary Bear character and prop assets. Play solo or as a two-player local crew through nine waves, three street encounters, and The Collector's final boss fight.
+
+## Play
+
+```sh
+./serve.sh
+```
+
+Open **http://localhost:8080** in a modern WebGL browser. No build step or package installation is needed. Three.js and the optional web fonts load from CDNs, so the first load needs internet access. Character models, portraits, and environment props are served locally.
+
+Choose each player's fighter, difficulty, and **Hit the Streets**. Use **Performance** visuals on integrated GPUs or lower-powered devices; touch devices default to that preset.
+
+## Controls
+
+| Action | Player 1 | Player 2 | Standard controller |
+| --- | --- | --- | --- |
+| Move | WASD | Arrow keys | Left stick / D-pad |
+| Light attack | F | J | X / west face button |
+| Heavy attack | G | K | Y / north face button |
+| Dodge | Space | Right Shift | A / south face button or LT |
+| Special | H | L | B / east face button or RT |
+| Revive nearby partner | Hold R | Hold Enter | Hold RB |
+| Pause / resume | Escape | Escape | Start |
+
+Controllers occupy P1 and P2 slots in browser connection order. A single controller controls P1 and can be combined with P2's keyboard controls. On-screen touch controls operate P1. Co-op is **local/shared-screen**, with no network lobby.
+
+### Combat
+
+- Chain three light attacks for a knockback finisher; a short input buffer makes follow-up attacks forgiving.
+- Heavy attacks and finishers break brute guards. Position yourself in the same depth lane as your target.
+- Red ground rings lock in an enemy's attack area before the hit. Dodge or move out of them.
+- Hits charge personal special energy. Alternate successful hits with your teammate to fill **Crew Sync**; at full sync, a special becomes a larger team blast when both players are standing.
+- A downed partner has a 25-second revive window. Stay within reach and hold revive for two seconds. Wave clears bring both fighters back with partial health.
+- Smash crates for health pickups. There is no friendly fire.
+- Clear three waves per block. The final wave features The Collector, who becomes faster and more aggressive below half health.
+- A run ends when both players are down, or when the final wave is cleared. Retry starts a completely fresh run. Best score is saved locally when browser storage is available.
+
+## Presentation and accessibility
+
+Neon storefronts, wet-look asphalt, rain, changing encounter scenery, bloom, hit-stop, camera shake, impact particles, damage numbers, a shared-camera framing system, synthesized sound effects and a procedural backing beat. The high preset uses bloom and dynamic shadows; performance mode reduces rain and disables those effects. Reduced-motion preferences disable camera shake and falling rain. Pause is automatic on focus loss or controller disconnection.
+
+The game loads the five refined character meshes with runtime skeletal rigs and GPU skinning. Each has fitted shoulder, elbow, wrist, hip, knee, ankle, chest and head joints. It falls back to the original painted model, then to a procedural animated character if needed. Rigged geometry is cached per source asset, while each co-op player owns an independent skeleton.
+
+### Character motion and materials
+
+- **Andy:** bouncy waddle, broad paw swings and paw-first strikes.
+- **Angus:** slower, planted boxer stride, guarded arms and heavier punches.
+- **小女子:** fast footwork, tighter guard and a snapping heavy kick.
+- **Gary:** relaxed shoulder counter-rotation and alternating jab/cross reaches.
+- **Quokka:** short, springy steps, paired paw motion and double-paw shoves.
+
+Movement phase follows actual travel distance and blends back into breathing idles. Knees bend on the swing phase, ankles compensate foot angle, and ground anchoring reduces floating. Attacks use two-bone arm reaches fitted to the source guard poses; dodge, special, hit-reaction and downed poses also articulate the limbs.
+
+Matte fur/skin materials, a soft cool/warm shopfront environment fill, the street's real neon lights, and soft contact shadows help the characters read naturally against the asphalt. Contact shadows and skeletal animation also work in Performance mode. This remains a playable vertical slice for further production.
+
+### Refined model assets
+
+`models/*_refined.glb` are generated from the original painted files by `tools/refine_models.py`:
+
+- Welded-position, area-weighted normals fix shading discontinuities at UV seams without merging the UV charts.
+- Gentle, shrink-resistant surface smoothing removes mesh noise. Movement is capped at **0.15% of model height**, with extra protection around faces and soles.
+- Isolated texture specks are cleaned while preserving the existing **2048 × 2048** artwork, alpha, and character colors.
+- Dedicated **1024 × 1024 roughness maps** give fur, skin and dark clothing subtle material variation; all remain nonmetallic.
+- High-mode anisotropic texture filtering keeps surfaces clearer at oblique camera angles; Performance mode uses lighter filtering.
+
+Original `*_painted.glb` files remain available. `models/model-quality-report.json` records vertex/triangle counts, displacement, texture sizes, and UV preservation. Regenerate the refined files with the existing Python asset environment:
+
+```sh
+.venv/bin/python tools/refine_models.py
+# Or one character:
+.venv/bin/python tools/refine_models.py andy
+```
+
+The refinement script uses NumPy, SciPy, trimesh, Pillow and OpenCV from `.venv`; the browser game does not require Python packages beyond its static server.
+
+## Code
+
+- `index.html`, `street.css`: crew selection, HUD, controls, pause and results screens.
+- `street.js`: active Three.js runtime, asset caching, scene batching, animation, input, camera, effects and UI.
+- `character-rig.js`: fitted skeletons, skin-weight preparation, per-character motion, arm IK, materials and contact shadows.
+- `tools/refine_models.py`: reproducible mesh/texture cleanup and refined GLB export.
+- `combat.mjs`: renderer-independent combat simulation, enemies, co-op systems, scoring and run progression.
+- `audio.js`: Web Audio soundtrack and effects. Audio starts after a user gesture.
+- `combat.test.mjs`: deterministic gameplay regression tests.
+- `tests/test_model_refinement.py`: geometry, UV, texture, roughness-channel and GLB-export regression tests.
+- `game.js`: original prototype source, retained as reference; the new entry point loads `street.js`.
+- `models/`, `crops_proc/`: existing character and environment assets. Kenney asset license files remain in their respective scene-kit directories.
+
+## Verify
+
+Node.js 18+:
+
+```sh
+node --test combat.test.mjs
+node --check street.js
+node --check audio.js
+node --check character-rig.js
+.venv/bin/python -m unittest discover -s tests -p 'test_model_refinement.py' -v
+```
+
+The simulation tests cover independent movement, directional/depth hit detection, attack timing, guard breaks, dodge invulnerability, telegraphed attacks, revives, team specials, pickups, all nine waves, win/loss, and clean run initialization.
+
+For real-mesh regression checks and a five-character pose viewer, open **http://localhost:8080/tests/character-rig.html** while the server is running. The **Models** selector compares Original and Refined assets under the same lights. Checks cover bind-pose fidelity, weight normalization, visible hand/foot deformation, independent co-op skeletons, resource disposal, seam normals, and roughness integration. Preview poses include walking, idle, light/heavy attacks, specials, dodges, and downed poses. A static inspection link is **http://localhost:8080/tests/character-rig.html?models=refined&paused=1&pose=idle**.
