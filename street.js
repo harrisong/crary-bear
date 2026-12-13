@@ -5,7 +5,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { StreetRun, FIGHTERS, BLOCKS, clamp } from './combat.mjs';
+import { StreetRun, FIGHTERS, clamp } from './combat.mjs';
+import { MAPS, getMap } from './maps.mjs';
+import { buildAirport } from './airport-map.js';
 import { StreetAudio } from './audio.js';
 import { createCharacterRig, animateCharacterRig, createCharacterEnvironment, createContactShadow } from './character-rig.js';
 
@@ -13,8 +15,8 @@ const $=id=>document.getElementById(id);
 const audio=new StreetAudio();
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const colors=[0xdfff64,0x6fe4ed];
-const config={mode:'coop',fighters:[0,1],editing:0,quality:matchMedia('(pointer:coarse)').matches?'low':'high'};
-let run=null, mode='menu', renderer, composer, scene, camera, arena, rain, rainPositions;
+const config={mode:'coop',fighters:[0,1],editing:0,map:'street',quality:matchMedia('(pointer:coarse)').matches?'low':'high'};
+let run=null, mode='menu', renderer, composer, scene, camera, rain, rainPositions;
 let lastTime=0, time=0, shake=0, freeze=0, announcementTime=0, previewVersion=0;
 let best=0;
 try {best=Number(localStorage.getItem('crary-after-dark-best'))||0;} catch { /* Storage can be unavailable in private embeds. */ }
@@ -23,9 +25,9 @@ const keys=new Set(), pressed=new Set(), padPrevious=new Map();
 const loader=new GLTFLoader(), modelCache=new Map();
 const camTarget=new THREE.Vector3(0,1,0), cameraDestination=new THREE.Vector3();
 const v3=new THREE.Vector3();
-let stageSign, stageGlow, mainLight;
+let activeWorld, mainLight;
 let characterEnvironment;
-const stageSets=[];
+const worlds=new Map();
 
 function material(color,emissive=false) {
   return emissive ? new THREE.MeshBasicMaterial({color,toneMapped:false}) : new THREE.MeshStandardMaterial({color,roughness:.68,metalness:.18});
@@ -46,12 +48,13 @@ function textTexture(text,color='#dfff64',background='#101c25',width=1024,height
   const c=document.createElement('canvas');c.width=width;c.height=height;
   const ctx=c.getContext('2d');ctx.fillStyle=background;ctx.fillRect(0,0,width,height);
   ctx.strokeStyle=color;ctx.lineWidth=5;ctx.strokeRect(10,10,width-20,height-20);
-  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;ctx.font=`900 ${Math.min(height*.54,width/(text.length*.65))}px Arial`;
-  ctx.shadowColor=color;ctx.shadowBlur=12;ctx.fillText(text,width/2,height/2);
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;ctx.font=`900 ${height*.54}px Arial`;
+  const fontSize=height*.54*Math.min(1,(width-50)/ctx.measureText(text).width);ctx.font=`900 ${fontSize}px Arial`;
+  ctx.shadowColor=color;ctx.shadowBlur=Math.min(12,height*.04);ctx.fillText(text,width/2,height/2);
   const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;return texture;
 }
 function sign(parent,text,x,y,z,w,h,color) {
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:textTexture(text,color),toneMapped:false}));
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:textTexture(text,color,'#101c25',1024,Math.max(64,Math.round(1024*h/w))),toneMapped:false}));
   m.position.set(x,y,z);parent.add(m);return m;
 }
 function dispose(root) {
@@ -73,15 +76,15 @@ function loadModel(path) {
 async function loadFighterModel(id) {
   return await loadModel(`./models/${id}_refined.glb`) || await loadModel(`./models/${id}_painted.glb`);
 }
-async function prop(file,x,z,size,rotation=0) {
+async function prop(parent,file,x,z,size,rotation=0) {
   const model=await loadModel(`./models/scenes/retro-urban/${file}.glb`);
   if(!model) return;
   const root=new THREE.Group(), object=model.clone(true), bounds=new THREE.Box3().setFromObject(object), extent=bounds.getSize(new THREE.Vector3()), center=bounds.getCenter(new THREE.Vector3());
   const s=size/Math.max(extent.x,extent.y,extent.z);object.scale.setScalar(s);object.position.set(-center.x*s,-bounds.min.y*s,-center.z*s);
-  root.add(object);root.position.set(x,0,z);root.rotation.y=rotation;arena.add(root);
+  root.add(object);root.position.set(x,0,z);root.rotation.y=rotation;parent.add(root);
 }
 function buildStreet() {
-  arena=new THREE.Group();scene.add(arena);
+  const arena=new THREE.Group(),stageSets=[];arena.name='Night Market';
   box(arena,0,-.22,0,110,.4,50,0x101a26);
   const road=box(arena,0,-.015,0,95,.06,12,0x192733);road.material.roughness=.27;road.material.metalness=.55;
   // Asphalt grain, lane paint and puddles give the ground scale under oblique light.
@@ -133,25 +136,25 @@ function buildStreet() {
   }
   const cablePoints=[];for(let i=0;i<=60;i++) {const x=-30+i;cablePoints.push(new THREE.Vector3(x,8.65+Math.pow(x/30,2)*2,-7.8));}
   arena.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(cablePoints),new THREE.LineBasicMaterial({color:0x56616a})));
-  stageSign=sign(arena,'夜市 / NIGHT MARKET',0,10,-8.5,10,1.9,'#dfff64');
+  const stageSign=sign(arena,'夜市 / NIGHT MARKET',0,10,-8.5,10,1.9,'#dfff64');
   sign(arena,'24',-18,6.8,-8.2,1.7,3.4,'#ff668e');
   sign(arena,'熊',17.5,7,-8.2,2,3.7,'#6fe4ed');
-  for(const [x,color] of [[-12,0xff487e],[12,0x42dbe7]]) {const light=new THREE.PointLight(color,55,28,2);light.position.set(x,5,-5);scene.add(light);}
-  stageGlow=new THREE.PointLight(0xdfff64,30,25,2);stageGlow.position.set(0,7,-5);scene.add(stageGlow);
+  for(const [x,color] of [[-12,0xff487e],[12,0x42dbe7]]) {const light=new THREE.PointLight(color,55,28,2);light.position.set(x,5,-5);arena.add(light);}
+  const stageGlow=new THREE.PointLight(0xdfff64,30,25,2);stageGlow.position.set(0,7,-5);arena.add(stageGlow);
   // Existing Kenney props from the project's asset library.
-  prop('detail-dumpster-closed',-14,-7.5,2.7,.25);
-  prop('detail-bench',8,-7.2,3.1);
-  prop('truck-grey',24,-5,6.5,-Math.PI/2);
-  prop('pallet',-9,-7.3,1.9);
-  prop('detail-barrier-strong-type-a',-18,1,3,Math.PI/2);
-  prop('detail-barrier-strong-type-a',18,1,3,Math.PI/2);
+  prop(arena,'detail-dumpster-closed',-14,-7.5,2.7,.25);
+  prop(arena,'detail-bench',8,-7.2,3.1);
+  prop(arena,'truck-grey',24,-5,6.5,-Math.PI/2);
+  prop(arena,'pallet',-9,-7.3,1.9);
+  prop(arena,'detail-barrier-strong-type-a',-18,1,3,Math.PI/2);
+  prop(arena,'detail-barrier-strong-type-a',18,1,3,Math.PI/2);
   // Rain is one draw call; the number of drops is reduced in performance mode.
   rainPositions=new Float32Array(1800*3);
   for(let i=0;i<rainPositions.length;i+=3){rainPositions[i]=(Math.random()-.5)*80;rainPositions[i+1]=Math.random()*24;rainPositions[i+2]=(Math.random()-.5)*32;}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(rainPositions,3));
-  rain=new THREE.Points(geometry,new THREE.PointsMaterial({color:0xb6cfdd,size:.035,transparent:true,opacity:.42,depthWrite:false}));scene.add(rain);
+  rain=new THREE.Points(geometry,new THREE.PointsMaterial({color:0xb6cfdd,size:.035,transparent:true,opacity:.42,depthWrite:false}));rain.visible=!reducedMotion;arena.add(rain);
   batchStaticGeometry(arena);
-  for(let stage=0;stage<3;stage++){const group=new THREE.Group();scene.add(group);stageSets.push(group);group.visible=stage===0;}
+  for(let stage=0;stage<3;stage++){const group=new THREE.Group();arena.add(group);stageSets.push(group);group.visible=stage===0;}
   // The second encounter runs beneath an elevated rail line.
   for(const x of [-20,-10,10,20]) {box(stageSets[1],x,5.5,-8,1.2,11,1.6,0x475363);box(stageSets[1],x,1,-7.1,1.25,1.8,.12,0xb4a963);}
   box(stageSets[1],0,11.5,-9,65,1.3,6,0x394859);
@@ -164,6 +167,7 @@ function buildStreet() {
     box(stageSets[2],x,1.4,-6.2,3.2,.2,.05,0xff668e,true);
   }
   stageSets.forEach(batchStaticGeometry);
+  return {root:arena,stageSets,stageSign,stageGlow};
 }
 
 function batchStaticGeometry(group) {
@@ -172,7 +176,7 @@ function batchStaticGeometry(group) {
   for(const object of [...group.children]) {
     if(!object.isMesh || object.material.map || object.material.transparent)continue;
     const m=object.material;
-    const key=[m.type,m.color.getHex(),m.emissive?.getHex(),m.emissiveIntensity,m.roughness,m.metalness,object.castShadow].join(':');
+    const key=[m.type,m.color.getHex(),m.emissive?.getHex(),m.emissiveIntensity,m.roughness,m.metalness,object.castShadow,object.receiveShadow].join(':');
     if(!batches.has(key))batches.set(key,[]);batches.get(key).push(object);
   }
   for(const objects of batches.values()) {
@@ -180,7 +184,7 @@ function batchStaticGeometry(group) {
     const geometries=objects.map(o=>{o.updateMatrix();return o.geometry.clone().applyMatrix4(o.matrix);});
     const merged=mergeGeometries(geometries);geometries.forEach(g=>g.dispose());
     if(!merged)continue;
-    const combined=new THREE.Mesh(merged,objects[0].material);combined.castShadow=objects[0].castShadow;combined.receiveShadow=true;group.add(combined);
+    const combined=new THREE.Mesh(merged,objects[0].material);combined.castShadow=objects[0].castShadow;combined.receiveShadow=objects[0].receiveShadow;group.add(combined);
     objects.forEach((o,i)=>{o.removeFromParent();o.geometry.dispose();if(i)o.material.dispose();});
   }
 }
@@ -312,12 +316,31 @@ function announce(title,kicker='') {
   $('announcement-title').textContent=title;$('announcement-kicker').textContent=kicker;
   $('announcement').classList.add('active');announcementTime=2.25;
 }
+function selectMap(id) {
+  const map=getMap(id);config.map=map.id;
+  if(!worlds.has(map.id)) {
+    const world=map.id==='hong-kong-airport'?buildAirport({box,ball,sign,batchStaticGeometry}):buildStreet();
+    worlds.set(map.id,world);scene.add(world.root);
+  }
+  activeWorld=worlds.get(map.id);
+  for(const world of worlds.values())world.root.visible=world===activeWorld;
+  $('map-select').value=map.id;
+  $('map-description').textContent=map.description;
+  $('menu-district').textContent=map.shortName;$('menu-location').textContent=map.localName;
+  $('start-label').textContent=map.startLabel;
+  $('game').setAttribute('aria-label',`Crary Bear 3D arena: ${map.name}`);
+  changeStage(0);
+}
 function changeStage(stage) {
+  const map=getMap(config.map),encounter=map.stages[stage];
+  const {stageSets,stageSign,stageGlow}=activeWorld;
   stageSets.forEach((group,i)=>group.visible=i===stage);
-  stageSign.material.map.dispose();stageSign.material.map=textTexture(['夜市 / NIGHT MARKET','NEON UNDERPASS','THE LAST BLOCK'][stage],['#dfff64','#6fe4ed','#ff668e'][stage]);
-  stageSign.material.needsUpdate=true;stageGlow.color.setHex([0xdfff64,0x6fe4ed,0xff668e][stage]);
-  scene.fog.color.setHex([0x0b1424,0x0b1824,0x1a1023][stage]);scene.background.copy(scene.fog.color);
-  $('district-name').textContent=BLOCKS[stage];$('stage-number').textContent=`0${stage+1} / 03`;
+  const {width,height}=stageSign.geometry.parameters;
+  stageSign.material.map.dispose();stageSign.material.map=textTexture(encounter.sign,`#${encounter.accent.toString(16).padStart(6,'0')}`,'#101c25',1024,Math.max(64,Math.round(1024*height/width)));
+  stageSign.material.needsUpdate=true;stageGlow.color.setHex(encounter.accent);
+  scene.fog.color.setHex(encounter.fog);scene.fog.density=map.fogDensity;scene.background.copy(scene.fog.color);
+  $('district-name').textContent=encounter.name;$('stage-number').textContent=`0${stage+1} / ${String(map.stages.length).padStart(2,'0')}`;
+  $('objective-title').textContent=map.objective;
 }
 function processEvents() {
   for(const e of run.drainEvents()) {
@@ -367,9 +390,17 @@ function syncViews(dt) {
   const crateIds=new Set(run.crates.filter(c=>c.hp>0).map(c=>c.id));
   for(const [id,m] of crateViews) if(!crateIds.has(id)){dispose(m);crateViews.delete(id);}
   for(const c of run.crates) if(c.hp>0 && !crateViews.has(c.id)) {
-    const g=new THREE.Group();box(g,0,.55,0,1.1,1.1,1.1,0x987444);
-    for(const y of [.14,.95]) box(g,0,y,.565,1.16,.09,.04,0xd4b477);
-    box(g,0,.55,.58,.12,1.05,.04,0xd4b477);g.position.set(c.x,0,c.z);scene.add(g);crateViews.set(c.id,g);
+    const g=new THREE.Group();
+    if(run.map.id==='hong-kong-airport') {
+      box(g,0,.65,0,.95,1.1,.65,0x287986);
+      for(const x of [-.32,.32]) {box(g,x,.66,.34,.055,.9,.04,0x83bbc5);ball(g,x,.12,0,.13,0x1c2938);box(g,x,1.28,0,.05,.3,.05,0xc8d8df);}
+      box(g,0,1.43,0,.7,.07,.07,0xc8d8df);box(g,.25,1.08,.35,.2,.27,.02,0xffd66b);
+    } else {
+      box(g,0,.55,0,1.1,1.1,1.1,0x987444);
+      for(const y of [.14,.95]) box(g,0,y,.565,1.16,.09,.04,0xd4b477);
+      box(g,0,.55,.58,.12,1.05,.04,0xd4b477);
+    }
+    g.position.set(c.x,0,c.z);scene.add(g);crateViews.set(c.id,g);
   }
   const pickupIds=new Set(run.pickups.map(c=>c.id));
   for(const [id,m] of pickupViews) if(!pickupIds.has(id)){dispose(m);pickupViews.delete(id);}
@@ -471,7 +502,7 @@ function clearRunViews() {
 }
 function startRun() {
   audio.unlock();clearInput();clearRunViews();
-  run=new StreetRun({fighters:config.fighters.slice(0,config.mode==='coop'?2:1),difficulty:$('difficulty').value});
+  run=new StreetRun({fighters:config.fighters.slice(0,config.mode==='coop'?2:1),difficulty:$('difficulty').value,map:config.map});
   mode='playing';$('menu').hidden=true;$('hud').hidden=false;$('pause-screen').hidden=true;$('result-screen').hidden=true;$('help-screen').hidden=true;
   changeStage(0);buildHuds();processEvents();syncViews(1);updateHud();
   camTarget.set(0,1,0);camera.position.set(0,10,23);$('start').blur();
@@ -486,8 +517,8 @@ function showResults(won) {
   mode='result';clearInput();best=Math.max(best,run.score);
   try{localStorage.setItem('crary-after-dark-best',String(best));}catch{/* Best score is still retained for this session. */}
   $('result-screen').hidden=false;$('result-kicker').textContent=won?'THE NIGHT BELONGS TO YOU':'CREW DOWN / NEVER OUT';
-  $('result-title').textContent=won?'DISTRICT RECLAIMED.':'ONE MORE ROUND?';
-  $('result-description').textContent=won?'Three blocks. One very bad night for The Collector.':'Every legend takes a few hits. Regroup and take another run.';
+  $('result-title').textContent=won?run.map.winTitle:'ONE MORE ROUND?';
+  $('result-description').textContent=won?run.map.winDescription:'Every legend takes a few hits. Regroup and take another run.';
   const stats=[['CREW SCORE',String(run.score).padStart(6,'0')],['BEST COMBO',`${run.bestCombo} HITS`],['KNOCKOUTS',run.kills],['RUN TIME',`${Math.floor(run.elapsed/60)}:${String(Math.floor(run.elapsed%60)).padStart(2,'0')}`]];
   $('result-stats').innerHTML=stats.map(([label,value])=>`<div><small>${label}</small><strong>${value}</strong></div>`).join('');$('retry').focus();
 }
@@ -523,6 +554,11 @@ function refreshPreviews() {
 }
 function setupMenu() {
   for(const id of ['pause-screen','help-screen','result-screen']) {$(id).setAttribute('role','dialog');$(id).setAttribute('aria-modal','true');}
+  for(const map of MAPS) {
+    const option=document.createElement('option');option.value=map.id;option.textContent=map.name;$('map-select').appendChild(option);
+  }
+  $('map-select').onchange=()=>{selectMap($('map-select').value);audio.effect('select');};
+  selectMap(config.map);
   FIGHTERS.forEach((def,i)=>{
     const button=document.createElement('button');button.className='fighter';button.setAttribute('aria-label',`${def.name}, ${def.role}`);
     button.innerHTML=`<span class="badge"></span><span class="portrait" aria-hidden="true"></span><span>${def.name.toUpperCase()}</span>`;
@@ -613,7 +649,7 @@ function frame(now) {
   const active=mode==='playing'||mode==='menu';
   if(active) {
     updateCamera(dt);updateEffects(dt);
-    if(!reducedMotion) {for(let i=0;i<rainPositions.length;i+=3){rainPositions[i]-=dt*1.6;rainPositions[i+1]-=dt*14;if(rainPositions[i+1]<0){rainPositions[i+1]=24;rainPositions[i]=(Math.random()-.5)*80;}}rain.geometry.attributes.position.needsUpdate=true;}
+    if(!reducedMotion && config.map==='street') {for(let i=0;i<rainPositions.length;i+=3){rainPositions[i]-=dt*1.6;rainPositions[i+1]-=dt*14;if(rainPositions[i+1]<0){rainPositions[i+1]=24;rainPositions[i]=(Math.random()-.5)*80;}}rain.geometry.attributes.position.needsUpdate=true;}
   }
   audio.update(mode==='playing');
   if(config.quality==='high')composer.render();else renderer.render(scene,camera);
@@ -631,7 +667,7 @@ function init() {
   characterEnvironment=createCharacterEnvironment(renderer);
   composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.38,.5,.85));composer.addPass(new OutputPass());
-  buildStreet();setupMenu();applyQuality();resize();window.addEventListener('resize',resize);
+  setupMenu();applyQuality();resize();window.addEventListener('resize',resize);
   $('load-status').hidden=true;
   $('game').addEventListener('webglcontextlost',e=>{e.preventDefault();if(mode==='playing')pauseGame();$('load-status').hidden=false;$('load-status').textContent='Graphics interrupted. Reload this page to reconnect.';});
   requestAnimationFrame(frame);

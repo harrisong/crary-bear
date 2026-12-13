@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StreetRun } from './combat.mjs';
+import { MAPS } from './maps.mjs';
 
 function sandbox(fighters=[0,1]) {
   const run=new StreetRun({fighters,random:()=>.5});
@@ -84,16 +85,36 @@ test('crates drop healing that is collected only by injured standing players',()
   p.hp-=40;run.update(.01);assert.equal(run.pickups.length,0);assert.equal(p.hp,p.def.hp-5);
 });
 
-test('nine waves progress across three blocks and the final boss ends the run',()=>{
-  const run=new StreetRun({fighters:[0],random:()=>.5});
-  let waves=0,sawBoss=false;
+for(const map of MAPS)for(const fighters of [[0],[0,1]])test(`${map.id}: ${fighters.length}P clears nine waves and meets the boss only at the final gate`,()=>{
+  const run=new StreetRun({map:map.id,fighters,random:()=>.5});
+  const opening=run.drainEvents().find(e=>e.type==='announce');
+  assert.equal(opening.title,map.objective);assert.ok(opening.kicker.includes(map.stages[0].name));
+  let waves=0,bossWaves=0;const stages=[];
   while(run.status==='playing' && waves<12){
     while(run.delay>0)run.update(.05);
-    waves++;sawBoss ||= run.enemies.some(e=>e.type==='boss');
+    waves++;
+    if(run.enemies.some(e=>e.type==='boss')) {bossWaves++;assert.equal(waves,9);}
     run.enemies.forEach(e=>{e.dead=true;e.hp=0;});run.update(.01);
+    const events=run.drainEvents(),transition=events.find(e=>e.type==='stage');
+    if(transition) {
+      stages.push(transition.stage);
+      assert.ok(events.some(e=>e.type==='announce' && e.title===map.stages[transition.stage].name));
+      assert.equal(run.crates.length,2);assert.ok(run.crates.every(c=>c.hp===28));
+    }
   }
-  assert.equal(waves,9);assert.equal(run.stage,2);assert.equal(sawBoss,true);assert.equal(run.status,'won');
+  assert.equal(waves,9);assert.equal(run.stage,2);assert.equal(bossWaves,1);assert.equal(run.status,'won');
+  assert.deepEqual(stages,[1,2]);
   const elapsed=run.elapsed;advance(run,1);assert.equal(run.elapsed,elapsed);
+});
+
+test('airport retries reset the run and map selections stay independent',()=>{
+  const options={map:'hong-kong-airport',fighters:[2,4],difficulty:'hard'};
+  const airport=new StreetRun(options);airport.stage=2;airport.score=900;airport.finish(false);
+  const retry=new StreetRun(options),street=new StreetRun(),unknown=new StreetRun({map:'missing-map'});
+  assert.equal(retry.map.id,'hong-kong-airport');assert.equal(retry.stage,0);assert.equal(retry.wave,0);assert.equal(retry.score,0);
+  assert.equal(retry.difficulty,'hard');assert.deepEqual(retry.players.map(p=>p.def.id),['xiaonu','quokka']);
+  assert.equal(street.map.id,'street');assert.equal(unknown.map.id,'street');
+  assert.equal(street.drainEvents()[0].title,'TAKE BACK THE BLOCK');
 });
 
 test('all down is game over; a fresh run resets every gameplay system',()=>{

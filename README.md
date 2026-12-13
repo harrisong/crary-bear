@@ -1,6 +1,6 @@
 # Crary Bear: After Dark
 
-A playable 3D arcade street-brawler vertical slice built from the original Crary Bear character and prop assets. Play solo or as a two-player local crew through nine waves, three street encounters, and The Collector's final boss fight.
+A playable 3D arcade street-brawler vertical slice built from the original Crary Bear character and prop assets. Play solo or as a two-player local crew through nine waves, three encounters, and The Collector's final boss fight on either of two maps.
 
 ## Play
 
@@ -10,7 +10,14 @@ A playable 3D arcade street-brawler vertical slice built from the original Crary
 
 Open **http://localhost:8080** in a modern WebGL browser. No build step or package installation is needed. Three.js and the optional web fonts load from CDNs, so the first load needs internet access. Character models, portraits, and environment props are served locally.
 
-Choose each player's fighter, difficulty, and **Hit the Streets**. Use **Performance** visuals on integrated GPUs or lower-powered devices; touch devices default to that preset.
+Choose each player's fighter, **Map / Destination**, and difficulty, then start the run. Use **Performance** visuals on integrated GPUs or lower-powered devices; touch devices default to that preset.
+
+### Maps
+
+- **After Dark · Night Market:** the original neon district, from the night market through the elevated railway to The Collector's last block. Select **Hit the Streets** to start.
+- **Hong Kong International Airport:** a stylized Chek Lap Kok Terminal 1 with curved roof ribs, glass curtain walls, bilingual wayfinding, parked aircraft, a jet bridge, a control tower and island silhouettes. Fight through **Terminal 1 → Departure Gates → Final Boarding**. Smash luggage for health, and defeat The Collector at the final gate. Select **Enter the Terminal** to start.
+
+Changing maps previews the environment in crew select. Both maps support solo, local co-op, all difficulties and both visual presets. Retry keeps your chosen map; return to crew select to switch destinations. Airport scenery is generated locally and needs no additional assets.
 
 ## Controls
 
@@ -33,7 +40,7 @@ Controllers occupy P1 and P2 slots in browser connection order. A single control
 - Red ground rings lock in an enemy's attack area before the hit. Dodge or move out of them.
 - Hits charge personal special energy. Alternate successful hits with your teammate to fill **Crew Sync**; at full sync, a special becomes a larger team blast when both players are standing.
 - A downed partner has a 25-second revive window. Stay within reach and hold revive for two seconds. Wave clears bring both fighters back with partial health.
-- Smash crates for health pickups. There is no friendly fire.
+- Smash crates (or airport luggage) for health pickups. There is no friendly fire.
 - Clear three waves per block. The final wave features The Collector, who becomes faster and more aggressive below half health.
 - A run ends when both players are down, or when the final wave is cleared. Retry starts a completely fresh run. Best score is saved locally when browser storage is available.
 
@@ -79,6 +86,8 @@ The refinement script uses NumPy, SciPy, trimesh, Pillow and OpenCV from `.venv`
 
 - `index.html`, `street.css`: crew selection, HUD, controls, pause and results screens.
 - `street.js`: active Three.js runtime, asset caching, scene batching, animation, input, camera, effects and UI.
+- `maps.mjs`: shared map metadata, encounter order, objectives and result text.
+- `airport-map.js`: procedural Hong Kong International Airport environment and encounter scenery.
 - `character-rig.js`: fitted skeletons, skin-weight preparation, per-character motion, arm IK, materials and contact shadows.
 - `tools/refine_models.py`: reproducible mesh/texture cleanup and refined GLB export.
 - `combat.mjs`: renderer-independent combat simulation, enemies, co-op systems, scoring and run progression.
@@ -95,11 +104,13 @@ Node.js 18+:
 ```sh
 node --test combat.test.mjs
 node --check street.js
+node --check airport-map.js
+node --check maps.mjs
 node --check audio.js
 node --check character-rig.js
 .venv/bin/python -m unittest discover -s tests -p 'test_model_refinement.py' -v
 ```
 
-The simulation tests cover independent movement, directional/depth hit detection, attack timing, guard breaks, dodge invulnerability, telegraphed attacks, revives, team specials, pickups, all nine waves, win/loss, and clean run initialization.
+The simulation tests cover independent movement, directional/depth hit detection, attack timing, guard breaks, dodge invulnerability, telegraphed attacks, revives, team specials, pickups, all nine waves on both maps in solo and co-op, map-specific announcements, win/loss, and clean run initialization.
 
 For real-mesh regression checks and a five-character pose viewer, open **http://localhost:8080/tests/character-rig.html** while the server is running. The **Models** selector compares Original and Refined assets under the same lights. Checks cover bind-pose fidelity, weight normalization, visible hand/foot deformation, independent co-op skeletons, resource disposal, seam normals, and roughness integration. Preview poses include walking, idle, light/heavy attacks, specials, dodges, and downed poses. A static inspection link is **http://localhost:8080/tests/character-rig.html?models=refined&paused=1&pose=idle**.

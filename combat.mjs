@@ -1,4 +1,6 @@
 // Deterministic, renderer-independent combat. All gameplay timers use simulation time.
+import { getMap } from './maps.mjs';
+
 export const FIGHTERS = [
   { id:'andy', name:'Andy', icon:'🧸', role:'THE ALL-ROUNDER', desc:'Fast paws. Big heart. A three-hit combo that means business.', hp:120, speed:6.5, power:1, size:1, color:0xdba654 },
   { id:'angus', name:'Angus', icon:'🐻', role:'THE HEAVY HITTER', desc:'Built like a wall. Hits like a freight train.', hp:170, speed:5.1, power:1.35, size:1.18, color:0x88542d },
@@ -6,14 +8,15 @@ export const FIGHTERS = [
   { id:'gary', name:'Gary', icon:'🧑', role:'THE STREET ACE', desc:'Cool under pressure. A little extra reach goes a long way.', hp:135, speed:6, power:1.15, size:1.04, color:0x508cdf },
   { id:'quokka', name:'Quokka', icon:'🦘', role:'THE SURVIVOR', desc:'Still smiling. Still standing. The last one to leave.', hp:190, speed:5.6, power:.95, size:.98, color:0xb49b6c },
 ];
-export const BLOCKS = ['NIGHT MARKET', 'NEON UNDERPASS', 'THE LAST BLOCK'];
+export const BLOCKS = getMap('street').stages.map(stage=>stage.name);
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const distance = (a,b) => Math.hypot(a.x-b.x, a.z-b.z);
 const direction = (a,b) => { const d = distance(a,b) || 1; return { x:(b.x-a.x)/d, z:(b.z-a.z)/d }; };
 
 export class StreetRun {
-  constructor({ fighters=[0,1], difficulty='normal', random=Math.random } = {}) {
+  constructor({ fighters=[0,1], difficulty='normal', map='street', random=Math.random } = {}) {
     this.random = random;
+    this.map = getMap(map);
     this.difficulty = difficulty;
     this.multiplier = difficulty === 'easy' ? .7 : difficulty === 'hard' ? 1.35 : 1;
     this.players = fighters.map((index,i) => ({
@@ -28,7 +31,7 @@ export class StreetRun {
     this.sync = 0; this.lastHitter = null; this.kills = 0; this.revives = 0;
     this.status = 'playing'; this.serial = 0;
     this.makeCrates();
-    this.emit('announce', { title:'TAKE BACK THE BLOCK', kicker:'01 / NIGHT MARKET' });
+    this.emit('announce', { title:this.map.objective, kicker:`01 / ${this.map.stages[0].name}` });
   }
   emit(type, data={}) { this.events.push({ type, ...data }); }
   drainEvents() { return this.events.splice(0); }
@@ -49,14 +52,14 @@ export class StreetRun {
   spawnWave() {
     this.wave++;
     this.enemies = [];
-    const bossWave = this.stage === 2 && this.wave === 3;
+    const bossWave = this.stage === this.map.stages.length-1 && this.wave === 3;
     const count = bossWave ? (this.players.length === 2 ? 4:3) : 2 + this.stage + this.wave + (this.players.length-1)*2;
     for (let i=0; i<count; i++) {
       const type = bossWave && i === 0 ? 'boss' : (i+this.wave+this.stage)%4 === 0 ? 'brute' : i%3 === 1 ? 'runner':'punk';
       this.spawnEnemy(type, (i%2 ? -1:1)*(12+this.random()*3), -3+this.random()*6);
     }
     this.emit('wave', { stage:this.stage, wave:this.wave });
-    this.emit('announce', { title:bossWave ? 'THE COLLECTOR' : `WAVE ${this.wave}`, kicker:bossWave ? 'THIS IS HIS LAST STOP' : `${BLOCKS[this.stage]} / STAY TOGETHER` });
+    this.emit('announce', { title:bossWave ? 'THE COLLECTOR' : `WAVE ${this.wave}`, kicker:bossWave ? 'THIS IS HIS LAST STOP' : `${this.map.stages[this.stage].name} / STAY TOGETHER` });
   }
   update(dt, inputs=[]) {
     if (this.status !== 'playing') return;
@@ -219,7 +222,7 @@ export class StreetRun {
     }
   }
   clearWave() {
-    if (this.stage===2 && this.wave===3) { this.finish(true); return; }
+    if (this.stage===this.map.stages.length-1 && this.wave===3) { this.finish(true); return; }
     this.score+=500;
     for (const p of this.players) {
       p.hp=Math.min(p.def.hp,Math.max(p.hp,p.def.hp*.35)+15); p.down=0; p.revive=0; p.invuln=2; p.sp=Math.min(100,p.sp+15);
@@ -227,10 +230,10 @@ export class StreetRun {
     if (this.wave===3) {
       this.stage++; this.wave=0; this.makeCrates(); this.pickups=[];
       this.emit('stage',{stage:this.stage});
-      this.emit('announce',{title:BLOCKS[this.stage],kicker:`0${this.stage+1} / KEEP THE CREW MOVING`});
+      this.emit('announce',{title:this.map.stages[this.stage].name,kicker:`0${this.stage+1} / KEEP THE CREW MOVING`});
       this.delay=3.8;
     } else {
-      this.emit('announce',{title:'BLOCK’S LOOKING BETTER.',kicker:'WAVE CLEAR / HEALTH RESTORED'}); this.delay=2.8;
+      this.emit('announce',{title:this.map.clearTitle,kicker:'WAVE CLEAR / HEALTH RESTORED'}); this.delay=2.8;
     }
   }
   finish(won) {
