@@ -9,7 +9,7 @@ import { StreetRun, FIGHTERS, clamp } from './combat.mjs';
 import { MAPS, getMap } from './maps.mjs';
 import { buildAirport } from './airport-map.js';
 import { buildMTR, buildSacredHeart, buildOceanPark } from './hong-kong-maps.js';
-import { createMalteseRig } from './maltese-character.js';
+import { createMalteseRig } from './maltese-character.js?v=reference-2';
 import { StreetAudio } from './audio.js';
 import { createCharacterRig, animateCharacterRig, createCharacterEnvironment, createContactShadow } from './character-rig.js';
 
@@ -262,7 +262,7 @@ function updateActor(actor,data,dt,preview=false) {
   const enemy=!!data.type, down=!preview && !enemy && data.hp<=0;
   const attack=data.attack, walking=data.moving, t=data.walk || time;
   const pulse=attack?Math.sin(clamp(attack.time/attack.duration || attack.time/(attack.windup+.45),0,1)*Math.PI):0;
-  const facing=preview?-.25:data.facing*Math.PI/2;
+  const facing=preview?-.25:data.facing*(data.def?.id==='maltese'?Math.PI/3:Math.PI/2);
   let angle=facing-root.rotation.y;angle=Math.atan2(Math.sin(angle),Math.cos(angle));root.rotation.y+=angle*Math.min(1,dt*18);
   visual.position.y=down?.3:actor.rig?0:data.dodge>0?.12:walking?Math.abs(Math.sin(t))*.15:Math.sin(time*2.2)*.025;
   visual.rotation.z=down?Math.PI/2:actor.rig?0:walking?Math.sin(t)*.055:0;
@@ -588,7 +588,7 @@ function setupMenu() {
 }
 function makePortrait(def,container) {
   if(def.procedural) {
-    const image=new Image();image.src=`./crops_proc/${def.id}.svg`;image.alt='';container.replaceChildren(image);return;
+    const image=new Image();image.src=`./crops_proc/${def.id}.svg?v=reference-2`;image.alt='';container.replaceChildren(image);return;
   }
   const image=new Image();image.src=`./crops_proc/${def.id}.png`;
   image.onload=()=>{

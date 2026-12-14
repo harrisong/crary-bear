@@ -59,7 +59,7 @@ Controllers occupy P1 and P2 slots in browser connection order. A single control
 
 Neon storefronts, wet-look asphalt, rain, changing encounter scenery, bloom, hit-stop, camera shake, impact particles, damage numbers, a shared-camera framing system, synthesized sound effects and a procedural backing beat. The high preset uses bloom and dynamic shadows; performance mode reduces rain and disables those effects. Reduced-motion preferences disable camera shake and falling rain. Pause is automatic on focus loss or controller disconnection.
 
-The five original fighters load refined character meshes with runtime skeletal rigs and GPU skinning. Each has fitted shoulder, elbow, wrist, hip, knee, ankle, chest and head joints. They fall back to the original painted model, then to a procedural animated character if needed. Rigged geometry is cached per source asset, while each co-op player owns an independent skeleton. Maltese uses a dedicated local procedural model with articulated paws, feet, head, floppy ears and a wagging tail, available immediately without GLB downloads.
+The five original fighters load refined character meshes with runtime skeletal rigs and GPU skinning. Each has fitted shoulder, elbow, wrist, hip, knee, ankle, chest and head joints. They fall back to the original painted model, then to a procedural animated character if needed. Rigged geometry is cached per source asset, while each co-op player owns an independent skeleton. Maltese uses a continuous, smoothly sculpted procedural skin with articulated paws, feet, head, short flared ears and a wagging tail. The shape is built once and cached locally, with an independent skeleton for each player and no GLB downloads.
 
 ### Character motion and materials
 
@@ -68,7 +68,7 @@ The five original fighters load refined character meshes with runtime skeletal r
 - **小女子:** fast footwork, tighter guard and a snapping heavy kick.
 - **Gary:** relaxed shoulder counter-rotation and alternating jab/cross reaches.
 - **Quokka:** short, springy steps, paired paw motion and double-paw shoves.
-- **Maltese:** quick puppy steps, alternating paw strikes, a double-paw heavy attack and the **Puppy Love** spinning special. White cloud-like fur, dark outlines and a simple ink-like face echo Line Puppy. **115 HP · 7.2 speed · 1.0 power**. Either or both players can pick Maltese.
+- **Maltese:** a squat cream-white silhouette, broad rounded head, one floppy side ear and another peeking above the crown, dot eyes, a tiny triangular nose and a curved black smile based on the supplied Line Puppy reference. One outer ink contour surrounds the seamless skin. Quick puppy steps, alternating paw strikes, a double-paw heavy attack and the **Puppy Love** spinning special; a three-quarter fighting stance keeps the face readable. **115 HP · 7.2 speed · 1.0 power**. Either or both players can pick Maltese.
 
 Movement phase follows actual travel distance and blends back into breathing idles. Knees bend on the swing phase, ankles compensate foot angle, and ground anchoring reduces floating. Attacks use two-bone arm reaches fitted to the source guard poses; dodge, special, hit-reaction and downed poses also articulate the limbs.
 
@@ -143,3 +143,5 @@ NODE_PATH=/tmp/opencode/crary-browser/node_modules node tests/startup.cjs
 These checks start a match with all third-party requests blocked, simulate a stalled font host, verify missing-module errors and reload recovery, and check unsupported-browser, unavailable-WebGL and slow-start messages. Set `GAME_URL` to test a deployed URL, or `CHROMIUM_PATH` to use an existing Chromium executable.
 
 For real-mesh regression checks and a five-character pose viewer, open **http://localhost:8080/tests/character-rig.html** while the server is running. The **Models** selector compares Original and Refined assets under the same lights. Checks cover bind-pose fidelity, weight normalization, visible hand/foot deformation, independent co-op skeletons, resource disposal, seam normals, and roughness integration. Preview poses include walking, idle, light/heavy attacks, specials, dodges, and downed poses. A static inspection link is **http://localhost:8080/tests/character-rig.html?models=refined&paused=1&pose=idle**.
+
+For Maltese, open **http://localhost:8080/tests/maltese.html?paused&pose=idle** to inspect the sculpt from the front, three-quarter and side views. Its pose selector previews every combat action. The page checks normalized skin weights, bind-pose fidelity, finite animated vertices, independent co-op skeletons and safe shared-geometry disposal.
