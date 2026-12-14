@@ -86,10 +86,11 @@ test('crates drop healing that is collected only by injured standing players',()
 });
 
 const maltese=FIGHTERS.findIndex(def=>def.id==='maltese');
+const retriever=FIGHTERS.findIndex(def=>def.id==='golden-retriever');
 
-test('Maltese moves, breaks guards, and spends meter on Puppy Love without hurting a partner',()=>{
-  assert.ok(maltese>=0);
-  const run=sandbox([maltese,maltese]),[a,b]=run.players;
+for(const fighter of [maltese,retriever])test(`${FIGHTERS[fighter].name} moves, breaks guards, and uses a personal special without hurting a partner`,()=>{
+  assert.ok(fighter>=0);
+  const run=sandbox([fighter,maltese]),[a,b]=run.players;
   advance(run,.25,[{x:1},{z:-1}]);assert.ok(a.x>-2);assert.ok(b.z<1);
   a.x=a.z=0;b.x=1;b.z=0;
   const brute=run.spawnEnemy('brute',1,0);
@@ -98,10 +99,21 @@ test('Maltese moves, breaks guards, and spends meter on Puppy Love without hurti
   a.sp=100;run.drainEvents();a.attack=null;run.startAttack(a,'special');
   assert.equal(a.sp,0);run.resolveAttack(a,a.attack);
   assert.ok(distant.hp<distant.maxHp);assert.equal(b.hp,b.def.hp);
-  assert.ok(run.drainEvents().some(e=>e.type==='announce'&&e.title==='PUPPY LOVE!'));
+  assert.ok(run.drainEvents().some(e=>e.type==='announce'&&e.title===a.def.specialName));
 });
 
-for(const map of MAPS)for(const fighters of [[0],[0,1],[maltese],[maltese,maltese]])test(`${map.id}: ${fighters.map(i=>FIGHTERS[i].name).join(' + ')} clears nine waves and meets the boss only in the final wave`,()=>{
+test('the puppy couple can revive a partner and share a Crew Sync special',()=>{
+  const run=sandbox([maltese,retriever]),[a,b]=run.players;a.x=b.x=a.z=b.z=0;
+  a.hp=0;a.down=25;advance(run,2.1,[{},{revive:true}]);
+  assert.equal(a.hp,a.def.hp*.45);assert.equal(run.revives,1);
+  const boss=run.spawnEnemy('boss',1,0);boss.hp=boss.maxHp=10000;
+  for(let i=0;i<10;i++){boss.x=1;hit(run,i%2?b:a);}
+  assert.equal(run.sync,100);b.sp=0;run.startAttack(b,'special');
+  assert.equal(b.attack.team,true);assert.equal(run.sync,0);
+  const hp=a.hp;run.resolveAttack(b,b.attack);assert.equal(a.hp,hp);assert.ok(boss.hp<boss.maxHp);
+});
+
+for(const map of MAPS)for(const fighters of [[0],[0,1],[maltese],[maltese,maltese],[retriever],[maltese,retriever],[retriever,retriever]])test(`${map.id}: ${fighters.map(i=>FIGHTERS[i].name).join(' + ')} clears nine waves and meets the boss only in the final wave`,()=>{
   const run=new StreetRun({map:map.id,fighters,random:()=>.5});
   const opening=run.drainEvents().find(e=>e.type==='announce');
   assert.equal(opening.title,map.objective);assert.ok(opening.kicker.includes(map.stages[0].name));
@@ -124,11 +136,11 @@ for(const map of MAPS)for(const fighters of [[0],[0,1],[maltese],[maltese,maltes
 });
 
 for(const map of MAPS)test(`${map.id}: retries reset the run and map selections stay independent`,()=>{
-  const options={map:map.id,fighters:[2,maltese],difficulty:'hard'};
+  const options={map:map.id,fighters:[maltese,retriever],difficulty:'hard'};
   const previous=new StreetRun(options);previous.stage=2;previous.score=900;previous.finish(false);
   const retry=new StreetRun(options),street=new StreetRun(),unknown=new StreetRun({map:'missing-map'});
   assert.equal(retry.map.id,map.id);assert.equal(retry.stage,0);assert.equal(retry.wave,0);assert.equal(retry.score,0);
-  assert.equal(retry.difficulty,'hard');assert.deepEqual(retry.players.map(p=>p.def.id),['xiaonu','maltese']);
+  assert.equal(retry.difficulty,'hard');assert.deepEqual(retry.players.map(p=>p.def.id),['maltese','golden-retriever']);
   assert.equal(street.map.id,'street');assert.equal(unknown.map.id,'street');
   assert.equal(street.drainEvents()[0].title,'TAKE BACK THE BLOCK');
 });

@@ -17,7 +17,7 @@ const base=process.env.GAME_URL || 'http://127.0.0.1:8080/';
   const open=page=>page.goto(base,{waitUntil:'domcontentloaded',timeout:60000});
   async function ready(page) {
     await page.waitForFunction(()=>document.querySelector('#load-status').hidden&&!document.querySelector('#start').disabled,{timeout:45000});
-    assert.equal(await page.locator('.fighter').count(),6);
+    assert.equal(await page.locator('.fighter').count(),7);
     assert.equal(await page.locator('#map-select option').count(),5);
   }
   async function failed(page,pattern) {
@@ -36,10 +36,12 @@ const base=process.env.GAME_URL || 'http://127.0.0.1:8080/';
       await page.selectOption('#quality','low');
       await page.selectOption('#map-select','hong-kong-mtr');
       await page.locator('.fighter').nth(5).click();
+      await page.click('#select-p2');await page.locator('.fighter').nth(6).click();
       await page.click('#start');
       await page.waitForFunction(()=>document.querySelector('#wave-label').textContent.startsWith('WAVE 1'),{timeout:30000});
       assert.equal(await page.locator('#hud').isVisible(),true);
       assert.match(await page.locator('#player-huds').innerText(),/MALTESE/);
+      assert.match(await page.locator('#player-huds').innerText(),/RETRIEVER/);
       assert.equal(requests.some(url=>url.includes('unpkg.com')),false);
       assert.ok(requests.some(url=>url.includes('/vendor/three-0.160.0/')));
       assert.deepEqual(errors,[]);assert.deepEqual(missing,[]);

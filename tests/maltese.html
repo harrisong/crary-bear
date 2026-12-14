@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Maltese — sculpt and motion preview</title>
+  <title>Moonlab puppies — sculpt and motion preview</title>
   <style>
     *{box-sizing:border-box}body{margin:0;background:#d8e4dc;color:#28352e;font:14px system-ui,sans-serif}header{padding:22px 4%;display:flex;gap:24px;align-items:center;flex-wrap:wrap}h1{font-size:20px;margin:0}a{color:inherit}select,button{font:inherit;padding:8px;border:1px solid #849c8b;background:#f8faf4;border-radius:5px}canvas{display:block;width:100%}.views{display:flex;justify-content:space-around;text-transform:uppercase;letter-spacing:2px;font-size:11px}#results{padding:20px 4%;white-space:pre-wrap;font-size:12px}
   </style>
   <script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/build/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
-  <header><h1>Maltese · Line Puppy</h1><a href="../">Back to game</a><label>Pose <select id="pose"><option value="idle">Idle</option><option value="walk">Walk</option><option value="light">Light attack</option><option value="heavy">Heavy attack</option><option value="special">Puppy Love</option><option value="dodge">Dodge</option><option value="down">Downed</option></select></label><button id="pause">Freeze pose</button></header>
+  <header><h1 id="title">Moonlab puppies</h1><a href="../">Back to game</a><label>Character <select id="fighter"><option value="maltese">Maltese</option><option value="golden-retriever">Golden Retriever</option><option value="couple">The couple</option></select></label><label>Pose <select id="pose"><option value="idle">Idle</option><option value="walk">Walk</option><option value="light">Light attack</option><option value="heavy">Heavy attack</option><option value="special">Special</option><option value="dodge">Dodge</option><option value="down">Downed</option></select></label><button id="pause">Freeze pose</button></header>
   <canvas id="preview"></canvas><div class="views"><span>Front</span><span>Three-quarter</span><span>Side</span></div>
   <pre id="results" role="status">Checking the continuous skin, expression and independent co-op rigs…</pre>
-  <script type="module" src="./maltese.js"></script>
+  <script type="module" src="./maltese.js?v=couple-1"></script>
 </body>
 </html>

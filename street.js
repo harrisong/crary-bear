@@ -5,11 +5,12 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { StreetRun, FIGHTERS, clamp } from './combat.mjs';
+import { StreetRun, FIGHTERS, clamp } from './combat.mjs?v=couple-1';
 import { MAPS, getMap } from './maps.mjs';
 import { buildAirport } from './airport-map.js';
 import { buildMTR, buildSacredHeart, buildOceanPark } from './hong-kong-maps.js';
-import { createMalteseRig } from './maltese-character.js?v=reference-2';
+import { createMalteseRig } from './maltese-character.js?v=couple-1';
+import { createRetrieverRig } from './retriever-character.js';
 import { StreetAudio } from './audio.js';
 import { createCharacterRig, animateCharacterRig, createCharacterEnvironment, createContactShadow } from './character-rig.js';
 
@@ -17,6 +18,7 @@ const $=id=>document.getElementById(id);
 const audio=new StreetAudio();
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const colors=[0xdfff64,0x6fe4ed];
+const puppyRigs={maltese:createMalteseRig,'golden-retriever':createRetrieverRig};
 const config={mode:'coop',fighters:[0,1],editing:0,map:'street',quality:matchMedia('(pointer:coarse)').matches?'low':'high'};
 let run=null, mode='menu', renderer, composer, scene, camera, rain, rainPositions;
 let lastTime=0, time=0, shake=0, freeze=0, announcementTime=0, previewVersion=0;
@@ -237,7 +239,7 @@ function makeActor(data,enemy=false) {
   else {label=document.createElement('div');label.className='floating-label revive-label';label.hidden=true;$('world-labels').appendChild(label);}
   const actor={root,visual,fallback,marker,contactShadow,label,telegraph:null,rig:null,loaded:false,data,removed:false};
   if(def.procedural) {
-    actor.rig=createMalteseRig(characterEnvironment.texture);visual.add(actor.rig.group);actor.loaded=true;
+    actor.rig=puppyRigs[def.id](characterEnvironment.texture);visual.add(actor.rig.group);actor.loaded=true;
   } else if(!enemy) loadFighterModel(def.id).then(model=>{
     if(!model || actor.removed) return;
     try {
@@ -262,7 +264,7 @@ function updateActor(actor,data,dt,preview=false) {
   const enemy=!!data.type, down=!preview && !enemy && data.hp<=0;
   const attack=data.attack, walking=data.moving, t=data.walk || time;
   const pulse=attack?Math.sin(clamp(attack.time/attack.duration || attack.time/(attack.windup+.45),0,1)*Math.PI):0;
-  const facing=preview?-.25:data.facing*(data.def?.id==='maltese'?Math.PI/3:Math.PI/2);
+  const facing=preview?-.25:data.facing*(data.def?.procedural?Math.PI/3:Math.PI/2);
   let angle=facing-root.rotation.y;angle=Math.atan2(Math.sin(angle),Math.cos(angle));root.rotation.y+=angle*Math.min(1,dt*18);
   visual.position.y=down?.3:actor.rig?0:data.dodge>0?.12:walking?Math.abs(Math.sin(t))*.15:Math.sin(time*2.2)*.025;
   visual.rotation.z=down?Math.PI/2:actor.rig?0:walking?Math.sin(t)*.055:0;
@@ -419,7 +421,7 @@ function syncViews(dt) {
 }
 
 function buildHuds() {
-  $('player-huds').innerHTML=run.players.map(p=>`<div class="player-hud" style="--player-color:#${colors[p.index].toString(16)}"><div class="identity"><span>${p.def.name.toUpperCase()}</span><small>PLAYER 0${p.index+1}</small></div><div class="bar"><i id="hp-${p.index}"></i></div><div class="bar special-bar"><i id="sp-${p.index}"></i></div><div class="health-text"><span id="health-${p.index}"></span><span id="special-${p.index}"></span></div></div>`).join('');
+  $('player-huds').innerHTML=run.players.map(p=>`<div class="player-hud" style="--player-color:#${colors[p.index].toString(16)}"><div class="identity"><span>${(p.def.shortName||p.def.name).toUpperCase()}</span><small>PLAYER 0${p.index+1}</small></div><div class="bar"><i id="hp-${p.index}"></i></div><div class="bar special-bar"><i id="sp-${p.index}"></i></div><div class="health-text"><span id="health-${p.index}"></span><span id="special-${p.index}"></span></div></div>`).join('');
   $('best-score').textContent=`BEST ${String(best).padStart(6,'0')}`;
 }
 function updateHud() {
@@ -542,7 +544,7 @@ function refreshRoster() {
     el.setAttribute('aria-pressed',String(config.fighters[config.editing]===i));
     el.querySelector('.badge').textContent=[config.fighters[0]===i?'P1':'',config.mode==='coop'&&config.fighters[1]===i?'P2':''].filter(Boolean).join(' + ');
   });
-  $('p1-choice').textContent=FIGHTERS[config.fighters[0]].name.toUpperCase();$('p2-choice').textContent=FIGHTERS[config.fighters[1]].name.toUpperCase();
+  for(const i of [0,1]){const def=FIGHTERS[config.fighters[i]];$(`p${i+1}-choice`).textContent=(def.shortName||def.name).toUpperCase();}
   $('select-p1').classList.toggle('active',config.editing===0);$('select-p2').classList.toggle('active',config.editing===1);$('select-p2').disabled=config.mode==='solo';
   $('select-hint').textContent=`PICK PLAYER ${config.editing+1}`;
   const def=FIGHTERS[config.fighters[config.editing]];
@@ -588,7 +590,7 @@ function setupMenu() {
 }
 function makePortrait(def,container) {
   if(def.procedural) {
-    const image=new Image();image.src=`./crops_proc/${def.id}.svg?v=reference-2`;image.alt='';container.replaceChildren(image);return;
+    const image=new Image();image.src=`./crops_proc/${def.id}.svg?v=couple-1`;image.alt='';container.replaceChildren(image);return;
   }
   const image=new Image();image.src=`./crops_proc/${def.id}.png`;
   image.onload=()=>{

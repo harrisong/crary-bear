@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Golden Retriever — Maltese’s partner by Moonlab Studio</title>
+  <defs><linearGradient id="gold" x2=".3" y2="1"><stop stop-color="#ffe4a5"/><stop offset="1" stop-color="#edc375"/></linearGradient></defs>
+  <g stroke="#8e6a35" stroke-width="2.5" stroke-linejoin="round" fill="url(#gold)">
+    <path d="M34 76c-13 8-18 26-10 34 4 5 11 4 17 0h46c6 4 13 5 17 0 8-8 3-26-10-34z"/>
+    <path d="M40 71c-7 10-9 28-7 41 0 6 7 8 15 7 8 0 12-2 13-8 1 6 7 8 14 8s13-2 14-8c3-17 0-31-6-40z"/>
+    <path d="M60 92v21" fill="none" stroke-linecap="round"/>
+    <g transform="rotate(7 64 50)">
+      <path d="M27 30C15 31 5 45 8 58c2 10 14 13 22 5m68-33c15 1 25 15 22 28-2 10-14 13-22 5"/>
+      <path d="M102 44c0-22-17-33-38-33S26 22 26 44c-9 10-10 23 0 32 9 8 25 10 38 10s29-2 38-10c10-9 9-22 0-32z"/>
+      <path d="M30 77q34 14 68 0" stroke="#e34b43" stroke-width="5" fill="none"/>
+      <g fill="#201b15" stroke="none"><ellipse cx="48" cy="46" rx="3" ry="3.6"/><ellipse cx="80" cy="46" rx="3" ry="3.6"/><ellipse cx="64" cy="51" rx="5.4" ry="4.2"/></g>
+      <path d="M64 54v8m0 0c0 11-17 13-17 4m17-4c0 11 17 13 17 4" fill="none" stroke="#201b15" stroke-width="3.7" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

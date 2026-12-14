@@ -1,12 +1,14 @@
 # Crary Bear: After Dark
 
-A playable 3D arcade street-brawler vertical slice built from the original Crary Bear character and prop assets. Choose from six fighters and five maps, then play solo or as a two-player local crew through nine waves, three encounters, and The Collector's final boss fight.
+A playable 3D arcade street-brawler vertical slice built from the original Crary Bear character and prop assets. Choose from seven fighters and five maps, then play solo or as a two-player local crew through nine waves, three encounters, and The Collector's final boss fight.
 
 ## Credits
 
 **Original game concept and ideation:** Alice Cheung Hui Kiu — [alicecheung928@msn.com](mailto:alicecheung928@msn.com).
 
 **Maltese (Line Dog / Line Puppy):** character by [Moonlab Studio](https://store.line.me/stickershop/author/173491/en). The game includes a locally built procedural 3D interpretation and SVG portrait; the character credit also appears in crew selection.
+
+**Golden Retriever:** Maltese’s partner from Moonlab Studio’s *Couple Doggy* series. The game’s smooth golden model, drooping ears and slim red collar follow the supplied vinyl-figure reference. Both puppies have creator credits in crew selection, and either player can pick either character.
 
 ## Play
 
@@ -59,7 +61,7 @@ Controllers occupy P1 and P2 slots in browser connection order. A single control
 
 Neon storefronts, wet-look asphalt, rain, changing encounter scenery, bloom, hit-stop, camera shake, impact particles, damage numbers, a shared-camera framing system, synthesized sound effects and a procedural backing beat. The high preset uses bloom and dynamic shadows; performance mode reduces rain and disables those effects. Reduced-motion preferences disable camera shake and falling rain. Pause is automatic on focus loss or controller disconnection.
 
-The five original fighters load refined character meshes with runtime skeletal rigs and GPU skinning. Each has fitted shoulder, elbow, wrist, hip, knee, ankle, chest and head joints. They fall back to the original painted model, then to a procedural animated character if needed. Rigged geometry is cached per source asset, while each co-op player owns an independent skeleton. Maltese uses a continuous, smoothly sculpted procedural skin with articulated paws, feet, head, short flared ears and a wagging tail. The shape is built once and cached locally, with an independent skeleton for each player and no GLB downloads.
+The five original fighters load refined character meshes with runtime skeletal rigs and GPU skinning. Each has fitted shoulder, elbow, wrist, hip, knee, ankle, chest and head joints. They fall back to the original painted model, then to a procedural animated character if needed. Rigged geometry is cached per source asset, while each co-op player owns an independent skeleton. Maltese and Golden Retriever each use their own continuous, smoothly sculpted procedural skin with articulated paws, feet, head, ears and tail. Each shape is built once and cached locally, with an independent skeleton for each player and no GLB downloads.
 
 ### Character motion and materials
 
@@ -69,6 +71,7 @@ The five original fighters load refined character meshes with runtime skeletal r
 - **Gary:** relaxed shoulder counter-rotation and alternating jab/cross reaches.
 - **Quokka:** short, springy steps, paired paw motion and double-paw shoves.
 - **Maltese:** a squat cream-white silhouette, broad rounded head, one floppy side ear and another peeking above the crown, dot eyes, a tiny triangular nose and a curved black smile based on the supplied Line Puppy reference. One outer ink contour surrounds the seamless skin. Quick puppy steps, alternating paw strikes, a double-paw heavy attack and the **Puppy Love** spinning special; a three-quarter fighting stance keeps the face readable. **115 HP · 7.2 speed · 1.0 power**. Either or both players can pick Maltese.
+- **Golden Retriever:** a buttery-gold seated puppy with a large rounded head, floppy ears, four paws, folded haunches, an animated tail and a fitted red collar. A denser sculpt and softly reflective satin material give the vinyl-figure finish. Trot into battle, swipe with the front paws, and unleash **Golden Heart**. **150 HP · 6.0 speed · 1.1 power**. Play the couple together, solo as Retriever, or as two Retrievers; all maps, revives and Crew Sync work with the new fighter.
 
 Movement phase follows actual travel distance and blends back into breathing idles. Knees bend on the swing phase, ankles compensate foot angle, and ground anchoring reduces floating. Attacks use two-bone arm reaches fitted to the source guard poses; dodge, special, hit-reaction and downed poses also articulate the limbs.
 
@@ -102,6 +105,8 @@ The refinement script uses NumPy, SciPy, trimesh, Pillow and OpenCV from `.venv`
 - `airport-map.js`: procedural Hong Kong International Airport environment and encounter scenery.
 - `hong-kong-maps.js`: MTR station, Sacred Heart Canossian College and Ocean Park environments, encounter scenery and cable-car animation.
 - `maltese-character.js`, `crops_proc/maltese.svg`: articulated procedural Maltese model and local portrait.
+- `retriever-character.js`, `crops_proc/golden-retriever.svg`: Golden Retriever’s toy-inspired sculpt, skinned collar, movement and portrait.
+- `puppy-sculpt.js`: shared smooth-surface construction, skin weights and per-player skeleton setup for the two distinct puppy models.
 - `character-rig.js`: fitted skeletons, skin-weight preparation, per-character motion, arm IK, materials and contact shadows.
 - `tools/refine_models.py`: reproducible mesh/texture cleanup and refined GLB export.
 - `combat.mjs`: renderer-independent combat simulation, enemies, co-op systems, scoring and run progression.
@@ -122,13 +127,15 @@ node --check street.js
 node --check airport-map.js
 node --check hong-kong-maps.js
 node --check maltese-character.js
+node --check retriever-character.js
+node --check puppy-sculpt.js
 node --check maps.mjs
 node --check audio.js
 node --check character-rig.js
 .venv/bin/python -m unittest discover -s tests -p 'test_model_refinement.py' -v
 ```
 
-The simulation tests cover independent movement, directional/depth hit detection, attack timing, guard breaks, dodge invulnerability, telegraphed attacks, revives, team specials, pickups, all nine waves on all five maps in solo and co-op (including Maltese and a two-Maltese crew), Puppy Love, map-specific announcements, win/loss, and map-preserving retries.
+The simulation tests cover independent movement, directional/depth hit detection, attack timing, guard breaks, dodge invulnerability, telegraphed attacks, revives, team specials, pickups, all nine waves on all five maps in solo and co-op (including both puppies, the couple, and same-character crews), Puppy Love, Golden Heart, map-specific announcements, win/loss, and map-preserving retries.
 
 ### Startup browser regression checks
 
@@ -144,4 +151,4 @@ These checks start a match with all third-party requests blocked, simulate a sta
 
 For real-mesh regression checks and a five-character pose viewer, open **http://localhost:8080/tests/character-rig.html** while the server is running. The **Models** selector compares Original and Refined assets under the same lights. Checks cover bind-pose fidelity, weight normalization, visible hand/foot deformation, independent co-op skeletons, resource disposal, seam normals, and roughness integration. Preview poses include walking, idle, light/heavy attacks, specials, dodges, and downed poses. A static inspection link is **http://localhost:8080/tests/character-rig.html?models=refined&paused=1&pose=idle**.
 
-For Maltese, open **http://localhost:8080/tests/maltese.html?paused&pose=idle** to inspect the sculpt from the front, three-quarter and side views. Its pose selector previews every combat action. The page checks normalized skin weights, bind-pose fidelity, finite animated vertices, independent co-op skeletons and safe shared-geometry disposal.
+For the puppies, open **http://localhost:8080/tests/maltese.html?paused&pose=idle** to inspect the sculpt from the front, three-quarter and side views. The **Character** selector switches between Maltese, Golden Retriever and the couple together; **Pose** previews every combat action. The page checks normalized skin weights, bind-pose fidelity, finite animated vertices, independent co-op skeletons and safe shared-geometry disposal. Direct links: **http://localhost:8080/tests/maltese.html?character=golden-retriever&paused** and **http://localhost:8080/tests/maltese.html?character=couple&paused**.
