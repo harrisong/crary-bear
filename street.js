@@ -666,7 +666,7 @@ function frame(now) {
   audio.update(mode==='playing');
   if(config.quality==='high')composer.render();else renderer.render(scene,camera);
 }
-function init() {
+export function init() {
   renderer=new THREE.WebGLRenderer({canvas:$('game'),antialias:true,powerPreference:'high-performance'});
   renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -683,7 +683,4 @@ function init() {
   $('load-status').hidden=true;
   $('game').addEventListener('webglcontextlost',e=>{e.preventDefault();if(mode==='playing')pauseGame();$('load-status').hidden=false;$('load-status').textContent='Graphics interrupted. Reload this page to reconnect.';});
   requestAnimationFrame(frame);
-}
-try {init();} catch(error) {
-  console.error(error);$('load-status').hidden=false;$('load-status').textContent='Unable to start 3D graphics. Enable WebGL and reload.';$('start').disabled=true;
 }

@@ -1,0 +1,2 @@
+# Preserve upstream vendored files verbatim, including their whitespace.
+vendor/** -whitespace

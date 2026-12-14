@@ -14,9 +14,11 @@ A playable 3D arcade street-brawler vertical slice built from the original Crary
 ./serve.sh
 ```
 
-Open **http://localhost:8080** in a modern WebGL browser. No build step or package installation is needed. Three.js and the optional web fonts load from CDNs, so the first load needs internet access. Character models, portraits, and environment props are served locally.
+Open **http://localhost:8080** in an up-to-date WebGL browser with import-map support (current Chrome, Edge, Firefox or Safari). No build step or package installation is needed. Three.js, character models, portraits and environment props are served with the game. Optional Google Fonts load asynchronously and use system-font fallbacks when unavailable; third-party CDN access is not required to play.
 
 Choose each player's fighter, **Map / Destination**, and difficulty, then start the run. Use **Performance** visuals on integrated GPUs or lower-powered devices; touch devices default to that preset.
+
+If startup fails, the loading banner gives a retry action and identifies unsupported browsers, script-loading failures or graphics initialization errors. When updating an existing browser tab, use **Ctrl+Shift+R** to refresh cached files. Open the hosted URL or use the local server above; opening `index.html` directly as a `file://` URL cannot load the game modules.
 
 ### Maps
 
@@ -108,6 +110,7 @@ The refinement script uses NumPy, SciPy, trimesh, Pillow and OpenCV from `.venv`
 - `tests/test_model_refinement.py`: geometry, UV, texture, roughness-channel and GLB-export regression tests.
 - `game.js`: original prototype source, retained as reference; the new entry point loads `street.js`.
 - `models/`, `crops_proc/`: existing character and environment assets. Kenney asset license files remain in their respective scene-kit directories.
+- `vendor/three-0.160.0/`: pinned, self-hosted Three.js runtime and addons with their upstream MIT license; regenerate with `python3 tools/vendor_three.py`.
 
 ## Verify
 
@@ -126,5 +129,17 @@ node --check character-rig.js
 ```
 
 The simulation tests cover independent movement, directional/depth hit detection, attack timing, guard breaks, dodge invulnerability, telegraphed attacks, revives, team specials, pickups, all nine waves on all five maps in solo and co-op (including Maltese and a two-Maltese crew), Puppy Love, map-specific announcements, win/loss, and map-preserving retries.
+
+### Startup browser regression checks
+
+With the local server running, install the optional browser-test dependencies outside the game directory and run:
+
+```sh
+npm install --prefix /tmp/opencode/crary-browser playwright
+/tmp/opencode/crary-browser/node_modules/.bin/playwright install chromium
+NODE_PATH=/tmp/opencode/crary-browser/node_modules node tests/startup.cjs
+```
+
+These checks start a match with all third-party requests blocked, simulate a stalled font host, verify missing-module errors and reload recovery, and check unsupported-browser, unavailable-WebGL and slow-start messages. Set `GAME_URL` to test a deployed URL, or `CHROMIUM_PATH` to use an existing Chromium executable.
 
 For real-mesh regression checks and a five-character pose viewer, open **http://localhost:8080/tests/character-rig.html** while the server is running. The **Models** selector compares Original and Refined assets under the same lights. Checks cover bind-pose fidelity, weight normalization, visible hand/foot deformation, independent co-op skeletons, resource disposal, seam normals, and roughness integration. Preview poses include walking, idle, light/heavy attacks, specials, dodges, and downed poses. A static inspection link is **http://localhost:8080/tests/character-rig.html?models=refined&paused=1&pose=idle**.

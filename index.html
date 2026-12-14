@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090e19">
   <title>Crary Bear — After Dark</title>
-  <link rel="stylesheet" href="./street.css">
-  <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+  <link rel="stylesheet" href="./street.css?v=local-runtime-1">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&amp;family=Barlow:wght@400;500;600;700;800&amp;display=swap" media="print" onload="this.media='all'">
+  <script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/build/three.module.min.js","three/addons/":"./vendor/three-0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
   <canvas id="game" aria-label="Crary Bear 3D street fighting arena"></canvas>
@@ -28,7 +29,7 @@
       <div id="roster" class="roster"></div><div id="fighter-info" class="fighter-info"></div>
       <div class="map-setting"><label for="map-select">MAP / DESTINATION</label><select id="map-select" aria-describedby="map-description"></select><p id="map-description" aria-live="polite"></p></div>
       <div class="run-settings"><label>DIFFICULTY <select id="difficulty"><option value="easy">CHILL</option><option value="normal" selected>STREET</option><option value="hard">HARDCORE</option></select></label><label>VISUALS <select id="quality"><option value="high">HIGH</option><option value="low">PERFORMANCE</option></select></label></div>
-      <button id="start" class="primary"><span id="start-label">HIT THE STREETS</span><span aria-hidden="true">↗</span></button><p class="join-note">Shared keyboard or up to 2 controllers · Local co-op</p>
+      <button id="start" class="primary" disabled><span id="start-label">HIT THE STREETS</span><span aria-hidden="true">↗</span></button><p class="join-note">Shared keyboard or up to 2 controllers · Local co-op</p>
     </section>
     <footer class="menu-footer"><button id="open-help">HOW TO PLAY <span>↗</span></button><span>THREE ENCOUNTERS. ONE CREW. NO BACKING DOWN.</span><button id="sound-menu">SOUND ON</button></footer>
   </main>
@@ -46,6 +47,56 @@
   <section id="result-screen" class="modal" hidden aria-label="Run results"><div class="modal-card result-card"><p id="result-kicker" class="eyebrow">RUN COMPLETE</p><h2 id="result-title">DISTRICT RECLAIMED.</h2><p id="result-description"></p><div id="result-stats"></div><button id="retry" class="primary">RUN IT BACK ↗</button><button id="result-menu" class="secondary">CREW SELECT</button></div></section>
   <section id="help-screen" class="modal" hidden aria-label="How to play"><div class="modal-card help-card"><p class="eyebrow">BETTER TOGETHER</p><h2>LEARN THE STREETS.</h2><div class="control-table"><div><h3>ACTION</h3><p>Move</p><p>Light / heavy</p><p>Dodge</p><p>Special</p><p>Hold to revive</p></div><div><h3>PLAYER 1</h3><p>W A S D</p><p>F / G</p><p>Space</p><p>H</p><p>R</p></div><div><h3>PLAYER 2</h3><p>Arrow keys</p><p>J / K</p><p>Right Shift</p><p>L</p><p>Enter</p></div><div><h3>CONTROLLER</h3><p>Left stick / D-pad</p><p>X / Y</p><p>A / LT</p><p>B / RT</p><p>Hold RB</p></div></div><ul><li>Chain three light hits for a finisher. Heavy attacks break guards.</li><li>Red circles warn of an attack. Dodge through danger.</li><li>Alternate hits with your partner to build Crew Sync. At full sync, a special becomes a team blast.</li><li>Stand next to a downed partner and hold revive. Clear waves for recovery; smash crates or luggage for food.</li><li>Clear three encounters on your selected map and defeat The Collector. Esc / controller Start pauses.</li></ul><p class="muted">Controllers follow connection order. One controller controls P1; P2 can use the keyboard. Touch controls operate P1.</p><button id="close-help" class="primary">GOT IT ↗</button></div></section>
   <noscript>This game requires JavaScript and a WebGL-capable browser.</noscript>
-  <script type="module" src="./street.js"></script>
+  <script>
+    // Run diagnostics independently of the module graph, even on older browsers.
+    (function () {
+      var status = document.getElementById('load-status');
+      var start = document.getElementById('start');
+      var timer;
+      window.gameStartup = {
+        supported: !!(HTMLScriptElement.supports && HTMLScriptElement.supports('importmap')),
+        fail: function (message, error) {
+          clearTimeout(timer);
+          status.hidden = false;
+          status.textContent = message + ' ';
+          start.disabled = true;
+          var retry = document.createElement('button');
+          retry.textContent = 'RELOAD GAME';
+          retry.onclick = function () { location.reload(); };
+          status.appendChild(retry);
+          if (error) console.error(error);
+        },
+        ready: function () {
+          clearTimeout(timer);
+          status.hidden = true;
+          start.disabled = false;
+        }
+      };
+      if (location.protocol === 'file:') {
+        window.gameStartup.supported = false;
+        window.gameStartup.fail('Open the published game link, or run serve.sh and open http://localhost:8080.');
+      } else if (!window.gameStartup.supported) {
+        window.gameStartup.fail('This browser cannot load the game’s modules. Update Chrome, Edge, Firefox or Safari and reopen the game.');
+      } else {
+        timer = setTimeout(function () {
+          window.gameStartup.fail('Game files are taking too long to load. Check your connection and reload.');
+        }, 30000);
+      }
+    }());
+  </script>
+  <script type="module">
+    if (window.gameStartup.supported) {
+      import('./street.js?v=local-runtime-1').then(function (game) {
+        try {
+          game.init();
+          window.gameStartup.ready();
+        } catch (error) {
+          window.gameStartup.fail('Unable to start 3D graphics. Check WebGL / graphics acceleration in your browser, then reload.', error);
+        }
+      }, function (error) {
+        window.gameStartup.fail('A game script could not load. Check your connection and reload; if it continues, send a screenshot of the browser console.', error);
+      });
+    }
+  </script>
 </body>
 </html>
