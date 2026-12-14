@@ -7,6 +7,7 @@ export const FIGHTERS = [
   { id:'xiaonu', name:'小女子', icon:'👧', role:'THE SPEED DEMON', desc:'Lightning footwork. Get in, throw down, get out.', hp:105, speed:7.6, power:1.05, size:.94, color:0xe986a1 },
   { id:'gary', name:'Gary', icon:'🧑', role:'THE STREET ACE', desc:'Cool under pressure. A little extra reach goes a long way.', hp:135, speed:6, power:1.15, size:1.04, color:0x508cdf },
   { id:'quokka', name:'Quokka', icon:'🦘', role:'THE SURVIVOR', desc:'Still smiling. Still standing. The last one to leave.', hp:190, speed:5.6, power:.95, size:.98, color:0xb49b6c },
+  { id:'maltese', name:'Maltese', icon:'🐶', role:'THE LINE PUPPY', desc:'Little white dog. Big puppy energy. Quick paws and a Puppy Love special.', credit:'Maltese (Line Dog / Line Puppy) by Moonlab Studio', procedural:true, specialName:'PUPPY LOVE!', hp:115, speed:7.2, power:1, size:.92, color:0xf5f2ec },
 ];
 export const BLOCKS = getMap('street').stages.map(stage=>stage.name);
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -129,7 +130,7 @@ export class StreetRun {
       if (team) this.sync=0; else p.sp=0;
       p.invuln=1;
       p.attack={kind,team,time:0,windup:.18,duration:.85,hit:false,damage:team?105:72,range:team?12:6.5};
-      this.emit('announce',{title:team?'BETTER TOGETHER!':'BEAR KNUCKLE!',kicker:team?'CREW SYNC / UNLEASHED':`${p.def.name.toUpperCase()} / SPECIAL`});
+      this.emit('announce',{title:team?'BETTER TOGETHER!':p.def.specialName || 'BEAR KNUCKLE!',kicker:team?'CREW SYNC / UNLEASHED':`${p.def.name.toUpperCase()} / SPECIAL`});
     } else {
       p.chain = kind==='light' ? (p.chainTimer>0 ? p.chain%3+1:1):0;
       p.chainTimer=.95;

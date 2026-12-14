@@ -1,10 +1,12 @@
 # Crary Bear: After Dark
 
-A playable 3D arcade street-brawler vertical slice built from the original Crary Bear character and prop assets. Play solo or as a two-player local crew through nine waves, three encounters, and The Collector's final boss fight on either of two maps.
+A playable 3D arcade street-brawler vertical slice built from the original Crary Bear character and prop assets. Choose from six fighters and five maps, then play solo or as a two-player local crew through nine waves, three encounters, and The Collector's final boss fight.
 
 ## Credits
 
 **Original game concept and ideation:** Alice Cheung Hui Kiu — [alicecheung928@msn.com](mailto:alicecheung928@msn.com).
+
+**Maltese (Line Dog / Line Puppy):** character by [Moonlab Studio](https://store.line.me/stickershop/author/173491/en). The game includes a locally built procedural 3D interpretation and SVG portrait; the character credit also appears in crew selection.
 
 ## Play
 
@@ -20,8 +22,11 @@ Choose each player's fighter, **Map / Destination**, and difficulty, then start 
 
 - **After Dark · Night Market:** the original neon district, from the night market through the elevated railway to The Collector's last block. Select **Hit the Streets** to start.
 - **Hong Kong International Airport:** a stylized Chek Lap Kok Terminal 1 with curved roof ribs, glass curtain walls, bilingual wayfinding, parked aircraft, a jet bridge, a control tower and island silhouettes. Fight through **Terminal 1 → Departure Gates → Final Boarding**. Smash luggage for health, and defeat The Collector at the final gate. Select **Enter the Terminal** to start.
+- **Hong Kong MTR Station:** Mong Kok-inspired red tilework, a silver train, platform screen doors, tactile paving, ticket machines and bilingual line signs. Fight through **Concourse → Platform → Last Train**. Select **Enter the Station** to start.
+- **Sacred Heart Canossian College:** a stylized Pok Fu Lam hillside campus with cream classroom blocks, red trim, planted courtyards and basketball hoops. Fight through **Courtyard → Reading Corner → College Hall**, with bookshelves and hall curtains appearing as the encounters change. Select **Enter the Campus** to start.
+- **Ocean Park:** a seaside promenade with an aquarium shell, mountain silhouettes, a coaster track, moving cable cars and colorful ticket booths. Fight through **Waterfront → Aquarium → Summit**. Select **Enter the Park** to start.
 
-Changing maps previews the environment in crew select. Both maps support solo, local co-op, all difficulties and both visual presets. Retry keeps your chosen map; return to crew select to switch destinations. Airport scenery is generated locally and needs no additional assets.
+Changing maps previews the environment in crew select. All five maps support solo, local co-op, all difficulties and both visual presets. Retry keeps your chosen map; return to crew select to switch destinations. The airport and new Hong Kong environments are generated locally and need no additional asset downloads. Reduced-motion preferences also stop the Ocean Park cable cars.
 
 ## Controls
 
@@ -52,7 +57,7 @@ Controllers occupy P1 and P2 slots in browser connection order. A single control
 
 Neon storefronts, wet-look asphalt, rain, changing encounter scenery, bloom, hit-stop, camera shake, impact particles, damage numbers, a shared-camera framing system, synthesized sound effects and a procedural backing beat. The high preset uses bloom and dynamic shadows; performance mode reduces rain and disables those effects. Reduced-motion preferences disable camera shake and falling rain. Pause is automatic on focus loss or controller disconnection.
 
-The game loads the five refined character meshes with runtime skeletal rigs and GPU skinning. Each has fitted shoulder, elbow, wrist, hip, knee, ankle, chest and head joints. It falls back to the original painted model, then to a procedural animated character if needed. Rigged geometry is cached per source asset, while each co-op player owns an independent skeleton.
+The five original fighters load refined character meshes with runtime skeletal rigs and GPU skinning. Each has fitted shoulder, elbow, wrist, hip, knee, ankle, chest and head joints. They fall back to the original painted model, then to a procedural animated character if needed. Rigged geometry is cached per source asset, while each co-op player owns an independent skeleton. Maltese uses a dedicated local procedural model with articulated paws, feet, head, floppy ears and a wagging tail, available immediately without GLB downloads.
 
 ### Character motion and materials
 
@@ -61,6 +66,7 @@ The game loads the five refined character meshes with runtime skeletal rigs and 
 - **小女子:** fast footwork, tighter guard and a snapping heavy kick.
 - **Gary:** relaxed shoulder counter-rotation and alternating jab/cross reaches.
 - **Quokka:** short, springy steps, paired paw motion and double-paw shoves.
+- **Maltese:** quick puppy steps, alternating paw strikes, a double-paw heavy attack and the **Puppy Love** spinning special. White cloud-like fur, dark outlines and a simple ink-like face echo Line Puppy. **115 HP · 7.2 speed · 1.0 power**. Either or both players can pick Maltese.
 
 Movement phase follows actual travel distance and blends back into breathing idles. Knees bend on the swing phase, ankles compensate foot angle, and ground anchoring reduces floating. Attacks use two-bone arm reaches fitted to the source guard poses; dodge, special, hit-reaction and downed poses also articulate the limbs.
 
@@ -92,6 +98,8 @@ The refinement script uses NumPy, SciPy, trimesh, Pillow and OpenCV from `.venv`
 - `street.js`: active Three.js runtime, asset caching, scene batching, animation, input, camera, effects and UI.
 - `maps.mjs`: shared map metadata, encounter order, objectives and result text.
 - `airport-map.js`: procedural Hong Kong International Airport environment and encounter scenery.
+- `hong-kong-maps.js`: MTR station, Sacred Heart Canossian College and Ocean Park environments, encounter scenery and cable-car animation.
+- `maltese-character.js`, `crops_proc/maltese.svg`: articulated procedural Maltese model and local portrait.
 - `character-rig.js`: fitted skeletons, skin-weight preparation, per-character motion, arm IK, materials and contact shadows.
 - `tools/refine_models.py`: reproducible mesh/texture cleanup and refined GLB export.
 - `combat.mjs`: renderer-independent combat simulation, enemies, co-op systems, scoring and run progression.
@@ -109,12 +117,14 @@ Node.js 18+:
 node --test combat.test.mjs
 node --check street.js
 node --check airport-map.js
+node --check hong-kong-maps.js
+node --check maltese-character.js
 node --check maps.mjs
 node --check audio.js
 node --check character-rig.js
 .venv/bin/python -m unittest discover -s tests -p 'test_model_refinement.py' -v
 ```
 
-The simulation tests cover independent movement, directional/depth hit detection, attack timing, guard breaks, dodge invulnerability, telegraphed attacks, revives, team specials, pickups, all nine waves on both maps in solo and co-op, map-specific announcements, win/loss, and clean run initialization.
+The simulation tests cover independent movement, directional/depth hit detection, attack timing, guard breaks, dodge invulnerability, telegraphed attacks, revives, team specials, pickups, all nine waves on all five maps in solo and co-op (including Maltese and a two-Maltese crew), Puppy Love, map-specific announcements, win/loss, and map-preserving retries.
 
 For real-mesh regression checks and a five-character pose viewer, open **http://localhost:8080/tests/character-rig.html** while the server is running. The **Models** selector compares Original and Refined assets under the same lights. Checks cover bind-pose fidelity, weight normalization, visible hand/foot deformation, independent co-op skeletons, resource disposal, seam normals, and roughness integration. Preview poses include walking, idle, light/heavy attacks, specials, dodges, and downed poses. A static inspection link is **http://localhost:8080/tests/character-rig.html?models=refined&paused=1&pose=idle**.

@@ -31,7 +31,7 @@ resize();window.addEventListener('resize',resize);
 
 try {
   const loader=new GLTFLoader();
-  for(const [index,def] of FIGHTERS.entries()) {
+  for(const [index,def] of FIGHTERS.filter(def=>!def.procedural).entries()) {
     const {scene:source}=await loader.loadAsync(`../models/${def.id}_${asset==='original'?'painted':'refined'}.glb`);
     const rig=createCharacterRig(source,def,environment.texture),root=new THREE.Group();
     root.position.x=(index-2)*2.6;root.add(rig.group);root.add(createContactShadow());scene.add(root);

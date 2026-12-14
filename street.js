@@ -8,6 +8,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { StreetRun, FIGHTERS, clamp } from './combat.mjs';
 import { MAPS, getMap } from './maps.mjs';
 import { buildAirport } from './airport-map.js';
+import { buildMTR, buildSacredHeart, buildOceanPark } from './hong-kong-maps.js';
+import { createMalteseRig } from './maltese-character.js';
 import { StreetAudio } from './audio.js';
 import { createCharacterRig, animateCharacterRig, createCharacterEnvironment, createContactShadow } from './character-rig.js';
 
@@ -216,7 +218,7 @@ function fallbackCharacter(def,enemy=false) {
 function makeActor(data,enemy=false) {
   const root=new THREE.Group(), visual=new THREE.Group();root.add(visual);scene.add(root);
   const def=enemy?{id:data.type,color:data.type==='boss'?0x312b42:data.type==='brute'?0x67517c:data.type==='runner'?0x36808b:0x953e62}:data.def;
-  const fallback=fallbackCharacter(def,enemy);visual.add(fallback);
+  const fallback=def.procedural?null:fallbackCharacter(def,enemy);if(fallback)visual.add(fallback);
   if(enemy && data.type==='boss') {
     box(fallback,0,1.1,.5,.85,.9,.16,0x1a2134);
     box(fallback,0,1.37,.6,.75,.09,.04,0xd5b068,true);
@@ -234,7 +236,9 @@ function makeActor(data,enemy=false) {
   if(enemy) {label=document.createElement('div');label.className='enemy-health';label.innerHTML='<i></i>';$('world-labels').appendChild(label);}
   else {label=document.createElement('div');label.className='floating-label revive-label';label.hidden=true;$('world-labels').appendChild(label);}
   const actor={root,visual,fallback,marker,contactShadow,label,telegraph:null,rig:null,loaded:false,data,removed:false};
-  if(!enemy) loadFighterModel(def.id).then(model=>{
+  if(def.procedural) {
+    actor.rig=createMalteseRig(characterEnvironment.texture);visual.add(actor.rig.group);actor.loaded=true;
+  } else if(!enemy) loadFighterModel(def.id).then(model=>{
     if(!model || actor.removed) return;
     try {
       actor.rig=createCharacterRig(model,def,characterEnvironment.texture,{anisotropy:Math.min(config.quality==='high'?4:1,renderer.capabilities.getMaxAnisotropy())});
@@ -267,13 +271,16 @@ function updateActor(actor,data,dt,preview=false) {
   marker.material.color.setHex(down?0xff668e:enemy?0xff668e:colors[data.index]);
   marker.material.opacity=down?.5+Math.sin(time*7)*.3:enemy?.25:.55;
   actor.contactShadow.material.opacity=down?.46:data.dodge>0?.48:.72;
-  const p=fallback.userData.parts;
-  p.armL.rotation.x=walking?-Math.sin(t)*.65:-.2;p.armR.rotation.x=attack?-pulse*2:walking?Math.sin(t)*.65:-.2;
-  p.legL.rotation.x=walking?Math.sin(t)*.6:0;p.legR.rotation.x=walking?-Math.sin(t)*.6:0;
+  const p=fallback?.userData.parts;
+  if(p) {
+    p.armL.rotation.x=walking?-Math.sin(t)*.65:-.2;p.armR.rotation.x=attack?-pulse*2:walking?Math.sin(t)*.65:-.2;
+    p.legL.rotation.x=walking?Math.sin(t)*.6:0;p.legR.rotation.x=walking?-Math.sin(t)*.6:0;
+  }
   root.visible=!data.dead;
   if(data.hurt>0) visual.scale.setScalar((enemy?data.size:data.def.size)*(1+data.hurt*.18));
   else visual.scale.setScalar(enemy?data.size:data.def.size);
-  if(actor.rig)animateCharacterRig(actor.rig,data,dt,{preview,reducedMotion});
+  if(actor.rig?.animate)actor.rig.animate(data,dt,{preview,reducedMotion});
+  else if(actor.rig)animateCharacterRig(actor.rig,data,dt,{preview,reducedMotion});
   if(preview) {actor.label.hidden=true;return;}
   if(enemy) {
     actor.label.hidden=data.dead || data.hp===data.maxHp || data.type==='boss';
@@ -319,7 +326,8 @@ function announce(title,kicker='') {
 function selectMap(id) {
   const map=getMap(id);config.map=map.id;
   if(!worlds.has(map.id)) {
-    const world=map.id==='hong-kong-airport'?buildAirport({box,ball,sign,batchStaticGeometry}):buildStreet();
+    const builders={'street':buildStreet,'hong-kong-airport':buildAirport,'hong-kong-mtr':buildMTR,'sacred-heart':buildSacredHeart,'ocean-park':buildOceanPark};
+    const world=builders[map.id]({box,ball,sign,batchStaticGeometry});
     worlds.set(map.id,world);scene.add(world.root);
   }
   activeWorld=worlds.get(map.id);
@@ -538,7 +546,7 @@ function refreshRoster() {
   $('select-p1').classList.toggle('active',config.editing===0);$('select-p2').classList.toggle('active',config.editing===1);$('select-p2').disabled=config.mode==='solo';
   $('select-hint').textContent=`PICK PLAYER ${config.editing+1}`;
   const def=FIGHTERS[config.fighters[config.editing]];
-  $('fighter-info').innerHTML=`<strong>${def.name.toUpperCase()}</strong><small>${def.role}</small><p>${def.desc}</p>`;
+  $('fighter-info').innerHTML=`<strong>${def.name.toUpperCase()}</strong><small>${def.role}</small><p>${def.desc}</p>${def.credit?`<p class="fighter-credit">${def.credit}</p>`:''}`;
   refreshPreviews();
 }
 function refreshPreviews() {
@@ -579,6 +587,9 @@ function setupMenu() {
   refreshRoster();
 }
 function makePortrait(def,container) {
+  if(def.procedural) {
+    const image=new Image();image.src=`./crops_proc/${def.id}.svg`;image.alt='';container.replaceChildren(image);return;
+  }
   const image=new Image();image.src=`./crops_proc/${def.id}.png`;
   image.onload=()=>{
     const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
@@ -649,6 +660,7 @@ function frame(now) {
   const active=mode==='playing'||mode==='menu';
   if(active) {
     updateCamera(dt);updateEffects(dt);
+    activeWorld.update?.(time,{reducedMotion});
     if(!reducedMotion && config.map==='street') {for(let i=0;i<rainPositions.length;i+=3){rainPositions[i]-=dt*1.6;rainPositions[i+1]-=dt*14;if(rainPositions[i+1]<0){rainPositions[i+1]=24;rainPositions[i]=(Math.random()-.5)*80;}}rain.geometry.attributes.position.needsUpdate=true;}
   }
   audio.update(mode==='playing');

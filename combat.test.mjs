@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StreetRun } from './combat.mjs';
+import { StreetRun, FIGHTERS } from './combat.mjs';
 import { MAPS } from './maps.mjs';
 
 function sandbox(fighters=[0,1]) {
@@ -85,7 +85,23 @@ test('crates drop healing that is collected only by injured standing players',()
   p.hp-=40;run.update(.01);assert.equal(run.pickups.length,0);assert.equal(p.hp,p.def.hp-5);
 });
 
-for(const map of MAPS)for(const fighters of [[0],[0,1]])test(`${map.id}: ${fighters.length}P clears nine waves and meets the boss only at the final gate`,()=>{
+const maltese=FIGHTERS.findIndex(def=>def.id==='maltese');
+
+test('Maltese moves, breaks guards, and spends meter on Puppy Love without hurting a partner',()=>{
+  assert.ok(maltese>=0);
+  const run=sandbox([maltese,maltese]),[a,b]=run.players;
+  advance(run,.25,[{x:1},{z:-1}]);assert.ok(a.x>-2);assert.ok(b.z<1);
+  a.x=a.z=0;b.x=1;b.z=0;
+  const brute=run.spawnEnemy('brute',1,0);
+  hit(run,a,'heavy');assert.equal(brute.guard,false);assert.ok(brute.hp<brute.maxHp);
+  const distant=run.spawnEnemy('punk',-4,0);
+  a.sp=100;run.drainEvents();a.attack=null;run.startAttack(a,'special');
+  assert.equal(a.sp,0);run.resolveAttack(a,a.attack);
+  assert.ok(distant.hp<distant.maxHp);assert.equal(b.hp,b.def.hp);
+  assert.ok(run.drainEvents().some(e=>e.type==='announce'&&e.title==='PUPPY LOVE!'));
+});
+
+for(const map of MAPS)for(const fighters of [[0],[0,1],[maltese],[maltese,maltese]])test(`${map.id}: ${fighters.map(i=>FIGHTERS[i].name).join(' + ')} clears nine waves and meets the boss only in the final wave`,()=>{
   const run=new StreetRun({map:map.id,fighters,random:()=>.5});
   const opening=run.drainEvents().find(e=>e.type==='announce');
   assert.equal(opening.title,map.objective);assert.ok(opening.kicker.includes(map.stages[0].name));
@@ -107,12 +123,12 @@ for(const map of MAPS)for(const fighters of [[0],[0,1]])test(`${map.id}: ${fight
   const elapsed=run.elapsed;advance(run,1);assert.equal(run.elapsed,elapsed);
 });
 
-test('airport retries reset the run and map selections stay independent',()=>{
-  const options={map:'hong-kong-airport',fighters:[2,4],difficulty:'hard'};
-  const airport=new StreetRun(options);airport.stage=2;airport.score=900;airport.finish(false);
+for(const map of MAPS)test(`${map.id}: retries reset the run and map selections stay independent`,()=>{
+  const options={map:map.id,fighters:[2,maltese],difficulty:'hard'};
+  const previous=new StreetRun(options);previous.stage=2;previous.score=900;previous.finish(false);
   const retry=new StreetRun(options),street=new StreetRun(),unknown=new StreetRun({map:'missing-map'});
-  assert.equal(retry.map.id,'hong-kong-airport');assert.equal(retry.stage,0);assert.equal(retry.wave,0);assert.equal(retry.score,0);
-  assert.equal(retry.difficulty,'hard');assert.deepEqual(retry.players.map(p=>p.def.id),['xiaonu','quokka']);
+  assert.equal(retry.map.id,map.id);assert.equal(retry.stage,0);assert.equal(retry.wave,0);assert.equal(retry.score,0);
+  assert.equal(retry.difficulty,'hard');assert.deepEqual(retry.players.map(p=>p.def.id),['xiaonu','maltese']);
   assert.equal(street.map.id,'street');assert.equal(unknown.map.id,'street');
   assert.equal(street.drainEvents()[0].title,'TAKE BACK THE BLOCK');
 });
