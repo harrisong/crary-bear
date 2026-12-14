@@ -2,6 +2,10 @@
 
 A playable 3D arcade street-brawler vertical slice built from the original Crary Bear character and prop assets. Play solo or as a two-player local crew through nine waves, three encounters, and The Collector's final boss fight on either of two maps.
 
+## Credits
+
+**Original game concept and ideation:** Alice Cheung Hui Kiu — [alicecheung928@msn.com](mailto:alicecheung928@msn.com).
+
 ## Play
 
 ```sh
