@@ -5,14 +5,17 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { StreetRun, FIGHTERS, clamp } from './combat.mjs?v=quokka-plush-1';
+import { StreetRun, FIGHTERS, clamp } from './combat.mjs?v=secret-combos-1';
+import { techniquesFor, commandFor, commandProgress } from './techniques.mjs';
+import { CombatInputs, INPUT_MAPS as maps, mergeBufferedInput } from './controls.mjs';
+import { techniqueAnimationData, poseTechnique } from './technique-motion.js';
 import { MAPS, getMap } from './maps.mjs';
 import { buildAirport } from './airport-map.js';
 import { buildMTR, buildSacredHeart, buildOceanPark } from './hong-kong-maps.js';
 import { createMalteseRig } from './maltese-character.js?v=line-dog-2';
 import { createRetrieverRig } from './retriever-character.js';
 import { createQuokkaRig } from './quokka-character.js';
-import { StreetAudio } from './audio.js';
+import { StreetAudio } from './audio.js?v=secret-combos-1';
 import { createCharacterRig, animateCharacterRig, createCharacterEnvironment, createContactShadow } from './character-rig.js';
 
 const $=id=>document.getElementById(id);
@@ -26,7 +29,9 @@ let lastTime=0, time=0, shake=0, freeze=0, announcementTime=0, previewVersion=0;
 let best=0;
 try {best=Number(localStorage.getItem('crary-after-dark-best'))||0;} catch { /* Storage can be unavailable in private embeds. */ }
 const actors=new Map(), previews=[], effects=[], floats=[], crateViews=new Map(), pickupViews=new Map();
-const keys=new Set(), pressed=new Set(), padPrevious=new Map();
+const inputsController=new CombatInputs();let bufferedInputs=[null,null];
+const projectileViews=new Map(),discovered=new Set();
+try{const saved=JSON.parse(localStorage.getItem('crary-secret-techniques')||'[]');if(Array.isArray(saved))for(const id of saved)discovered.add(id);}catch{/* Discovery still works when storage is unavailable. */}
 const loader=new GLTFLoader(), modelCache=new Map();
 const camTarget=new THREE.Vector3(0,1,0), cameraDestination=new THREE.Vector3();
 const v3=new THREE.Vector3();
@@ -235,10 +240,12 @@ function makeActor(data,enemy=false) {
   const marker=ring(root,enemy?0xff668e:colors[data.index],enemy?.55:.85,enemy?.025:.055);
   if(enemy) marker.material.opacity=.3;
   const contactShadow=createContactShadow();contactShadow.scale.setScalar(scale);root.add(contactShadow);
+  const aura=new THREE.Mesh(new THREE.SphereGeometry(1.35,16,10),new THREE.MeshBasicMaterial({color:0x6fe4ed,wireframe:true,transparent:true,opacity:.15,depthWrite:false}));
+  aura.position.y=1.3*scale;aura.scale.set(scale,scale*1.15,scale);aura.visible=false;root.add(aura);
   let label;
   if(enemy) {label=document.createElement('div');label.className='enemy-health';label.innerHTML='<i></i>';$('world-labels').appendChild(label);}
   else {label=document.createElement('div');label.className='floating-label revive-label';label.hidden=true;$('world-labels').appendChild(label);}
-  const actor={root,visual,fallback,marker,contactShadow,label,telegraph:null,rig:null,loaded:false,data,removed:false};
+  const actor={root,visual,fallback,marker,contactShadow,aura,label,telegraph:null,rig:null,loaded:false,data,removed:false};
   if(def.procedural) {
     actor.rig=proceduralRigs[def.id](characterEnvironment.texture,{quality:config.quality});visual.add(actor.rig.group);actor.loaded=true;
   } else if(!enemy) loadFighterModel(def.id).then(model=>{
@@ -282,8 +289,15 @@ function updateActor(actor,data,dt,preview=false) {
   root.visible=!data.dead;
   if(data.hurt>0) visual.scale.setScalar((enemy?data.size:data.def.size)*(1+data.hurt*.18));
   else visual.scale.setScalar(enemy?data.size:data.def.size);
-  if(actor.rig?.animate)actor.rig.animate(data,dt,{preview,reducedMotion});
-  else if(actor.rig)animateCharacterRig(actor.rig,data,dt,{preview,reducedMotion});
+  const animationData=techniqueAnimationData(data);
+  if(actor.rig?.animate)actor.rig.animate(animationData,dt,{preview,reducedMotion});
+  else if(actor.rig)animateCharacterRig(actor.rig,animationData,dt,{preview,reducedMotion});
+  if(!down)poseTechnique(actor.rig,visual,data,reducedMotion);
+  visual.position.y+=data.airY||0;
+  if(data.airY>0)visual.rotation.z=data.facing*-.25;
+  actor.aura.visible=!down&&!enemy&&(data.shield>0||data.counter||data.guard);
+  actor.aura.material.color.setHex(data.counter?0xffcf72:0x6fe4ed);
+  actor.aura.material.opacity=data.counter?.23:data.guard?.1:.16;
   if(preview) {actor.label.hidden=true;return;}
   if(enemy) {
     actor.label.hidden=data.dead || data.hp===data.maxHp || data.type==='boss';
@@ -300,8 +314,8 @@ function updateActor(actor,data,dt,preview=false) {
   }
 }
 
-function addFloat(x,z,text,color='#dfff64') {
-  const el=document.createElement('div');el.className='floating-label';el.textContent=text;el.style.color=color;$('world-labels').appendChild(el);
+function addFloat(x,z,text,color='#dfff64',className='') {
+  const el=document.createElement('div');el.className=`floating-label ${className}`;el.textContent=text;el.style.color=color;$('world-labels').appendChild(el);
   floats.push({el,x,z,y:2.6,life:.85});
   if(floats.length>40) floats.shift().el.remove();
 }
@@ -360,8 +374,20 @@ function processEvents() {
     if(e.type==='swing') audio.effect('swing');
     if(e.type==='strike') {
       if(e.kind==='special') {shockwave(e.x,e.z,e.team?0x6fe4ed:0xdfff64,e.range);burst(e.x,e.z,0xdfff64,32,2);audio.effect('special');shake=.4;}
+      else if(e.kind==='technique'){
+        if(e.style==='spin'||e.style==='quake')shockwave(e.x,e.z,e.color,e.range);
+        else swipe({...e,kind:'heavy'});
+        burst(e.x,e.z,e.color,10,1.2);audio.effect(e.style==='quake'?'heavy':'technique');
+      }
       else swipe(e);
     }
+    if(e.type==='technique'){
+      const fresh=!discovered.has(e.id);discovered.add(e.id);
+      try{localStorage.setItem('crary-secret-techniques',JSON.stringify([...discovered]));}catch{/* Keep discoveries in memory. */}
+      addFloat(e.x,e.z,`${fresh?'DISCOVERED · ':''}${e.name.toUpperCase()}`,`#${e.color.toString(16).padStart(6,'0')}`,'technique-label');
+      shockwave(e.x,e.z,e.color,e.style==='support'?2:1.1);audio.effect('technique');
+    }
+    if(e.type==='projectileHit')burst(e.x,e.z,e.color,7,.65);
     if(e.type==='hit') {
       if(e.damage) addFloat(e.x,e.z,e.blocked?'BLOCK':e.damage,e.blocked?'#a1a9b8':'#f4f1d5');
       burst(e.x,e.z,e.blocked?0x6fe4ed:0xdfff64,e.heavy?16:9);audio.effect(e.heavy?'heavy':'hit');shake=Math.max(shake,e.heavy?.22:.09);freeze=e.heavy?.065:.035;
@@ -398,6 +424,7 @@ function syncViews(dt) {
     if(!actors.has(e.id)) actors.set(e.id,makeActor(e,!!e.type));
     updateActor(actors.get(e.id),e,dt);
   }
+  syncProjectiles();
   const crateIds=new Set(run.crates.filter(c=>c.hp>0).map(c=>c.id));
   for(const [id,m] of crateViews) if(!crateIds.has(id)){dispose(m);crateViews.delete(id);}
   for(const c of run.crates) if(c.hp>0 && !crateViews.has(c.id)) {
@@ -421,8 +448,34 @@ function syncViews(dt) {
   }
 }
 
+function syncProjectiles() {
+  const ids=new Set(run.projectiles.map(shot=>shot.id));
+  for(const [id,mesh] of projectileViews)if(!ids.has(id)){dispose(mesh);projectileViews.delete(id);}
+  for(const shot of run.projectiles){
+    let root=projectileViews.get(shot.id);
+    if(!root){
+      root=new THREE.Group();const color=shot.move.color;
+      if(shot.move.shape==='heart'){
+        const shape=new THREE.Shape();shape.moveTo(0,-.3);shape.bezierCurveTo(-.6,.08,-.34,.55,0,.25);shape.bezierCurveTo(.34,.55,.6,.08,0,-.3);
+        root.add(new THREE.Mesh(new THREE.ShapeGeometry(shape,20),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,toneMapped:false})));
+      }else if(shot.move.shape==='bone'){
+        box(root,0,0,0,.65,.16,.16,color,true);
+        for(const x of [-.32,.32])for(const y of [-.09,.09]){const orb=ball(root,x,y,0,.13,color);orb.material.dispose();orb.material=material(color,true);}
+      }else{
+        const core=ball(root,0,0,0,.27,color,1.6,.8,.8);core.material.dispose();core.material=material(color,true);
+        const trail=new THREE.Mesh(new THREE.ConeGeometry(.2,.85,8),material(color,true));trail.rotation.z=-Math.PI/2;trail.position.x=-.55;root.add(trail);
+        if(shot.move.id==='paw-wave')for(const z of [-.23,0,.23]){const toe=ball(root,.22,.2,z,.11,color);toe.material.dispose();toe.material=material(color,true);}
+      }
+      scene.add(root);projectileViews.set(shot.id,root);
+    }
+    root.position.set(shot.x,1.2,shot.z);
+    if(shot.move.shape==='heart')root.quaternion.copy(camera.quaternion);
+    else {root.rotation.set(0,-Math.atan2(shot.vz,shot.vx),shot.move.shape==='bone'&&!reducedMotion?time*10:0);}
+  }
+}
+
 function buildHuds() {
-  $('player-huds').innerHTML=run.players.map(p=>`<div class="player-hud" style="--player-color:#${colors[p.index].toString(16)}"><div class="identity"><span>${(p.def.shortName||p.def.name).toUpperCase()}</span><small>PLAYER 0${p.index+1}</small></div><div class="bar"><i id="hp-${p.index}"></i></div><div class="bar special-bar"><i id="sp-${p.index}"></i></div><div class="health-text"><span id="health-${p.index}"></span><span id="special-${p.index}"></span></div></div>`).join('');
+  $('player-huds').innerHTML=run.players.map(p=>`<div class="player-hud" style="--player-color:#${colors[p.index].toString(16)}"><div class="identity"><span>${(p.def.shortName||p.def.name).toUpperCase()}</span><small>PLAYER 0${p.index+1}</small></div><div class="bar"><i id="hp-${p.index}"></i></div><div class="bar special-bar"><i id="sp-${p.index}"></i></div><div class="health-text"><span id="health-${p.index}"></span><span id="special-${p.index}"></span></div><div class="technique-ready" id="techniques-${p.index}">${techniquesFor(p.def.id).map((move,i)=>`<span title="${commandFor(move).label} · ${move.cost} energy">${['→','↑','↓','←'][i]}<b id="move-${p.index}-${i}"></b></span>`).join('')}</div><div class="technique-notice" id="technique-${p.index}" role="status"></div></div>`).join('');
   $('best-score').textContent=`BEST ${String(best).padStart(6,'0')}`;
 }
 function updateHud() {
@@ -430,6 +483,12 @@ function updateHud() {
     $(`hp-${p.index}`).style.width=`${p.hp/p.def.hp*100}%`;$(`sp-${p.index}`).style.width=`${p.sp}%`;
     $(`health-${p.index}`).textContent=p.hp>0?`${Math.ceil(p.hp)} / ${p.def.hp} HP`:'DOWN · NEED A HAND';
     $(`special-${p.index}`).textContent=p.sp>=100?'SPECIAL READY':`SPECIAL ${Math.floor(p.sp)}%`;
+    const notice=commandProgress(p.command)||p.techniqueNotice?.text||(p.counter?'COUNTER READY':p.shield>0?`SHIELD ${Math.ceil(p.shield)}`:p.guard?'GUARD':p.speedTime>0?'AFTERIMAGE SPEED':'GUARD + DIRECTION + HIT');
+    if($(`technique-${p.index}`).textContent!==notice)$(`technique-${p.index}`).textContent=notice;
+    techniquesFor(p.def.id).forEach((move,i)=>{
+      const element=$(`move-${p.index}-${i}`),cooldown=p.techniqueCooldowns[move.id]||0;
+      element.textContent=cooldown>0?`${Math.ceil(cooldown)}s`:String(move.cost);element.parentElement.classList.toggle('ready',p.hp>0&&cooldown===0&&p.sp>=move.cost);
+    });
   }
   $('score').textContent=String(run.score).padStart(6,'0');
   const alive=run.enemies.filter(e=>!e.dead);
@@ -443,30 +502,9 @@ function updateHud() {
   if(boss){$('boss-health').style.width=`${boss.hp/boss.maxHp*100}%`;$('boss-phase').textContent=boss.enraged?'ENRAGED':'DISTRICT ENFORCER';}
 }
 
-const maps=[{up:'KeyW',down:'KeyS',left:'KeyA',right:'KeyD',light:'KeyF',heavy:'KeyG',dodge:'Space',special:'KeyH',revive:'KeyR'},
-  {up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight',light:'KeyJ',heavy:'KeyK',dodge:'ShiftRight',special:'KeyL',revive:'Enter'}];
 function pollInputs() {
-  const pads=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected);
-  let pause=false;
-  const inputs=maps.map((m,i)=>{
-    const input={x:Number(keys.has(m.right))-Number(keys.has(m.left)),z:Number(keys.has(m.down))-Number(keys.has(m.up))};
-    for(const action of ['light','heavy','special','dodge']) input[action]=pressed.has(m[action]);
-    input.revive=keys.has(m.revive);
-    const pad=pads[i];
-    if(pad) {
-      const before=padPrevious.get(pad.index)||[], now=pad.buttons.map(b=>b.pressed);
-      const edge=n=>!!now[n]&&!before[n];
-      const axis=n=>Math.abs(pad.axes[n]||0)>.2?pad.axes[n]:0;
-      input.x=clamp(input.x+axis(0)+Number(!!now[15])-Number(!!now[14]),-1,1);
-      input.z=clamp(input.z+axis(1)+Number(!!now[13])-Number(!!now[12]),-1,1);
-      input.light ||= edge(2);input.heavy ||= edge(3);input.dodge ||= edge(0)||edge(6);input.special ||= edge(1)||edge(7);input.revive ||= !!now[5];
-      pause ||= edge(9);padPrevious.set(pad.index,now);
-    }
-    return input;
-  });
-  for(const index of padPrevious.keys()) if(!pads.some(p=>p.index===index)) padPrevious.delete(index);
-  pressed.clear();
-  if(pause) {if(mode==='playing') pauseGame();else if(mode==='paused' && $('help-screen').hidden) resumeGame();}
+  const inputs=inputsController.poll(Array.from(navigator.getGamepads?.()||[]));
+  if(inputsController.pause) {if(mode==='playing') pauseGame();else if(mode==='paused' && $('help-screen').hidden) resumeGame();}
   return inputs;
 }
 function rumble(player,heavy) {
@@ -474,13 +512,13 @@ function rumble(player,heavy) {
   const actuator=pads[Number(player?.slice(1))]?.vibrationActuator;
   actuator?.playEffect?.('dual-rumble',{duration:heavy?120:60,weakMagnitude:.3,strongMagnitude:heavy?.5:.15})?.catch(()=>{});
 }
-function clearInput() {keys.clear();pressed.clear();}
+function clearInput() {inputsController.clear();bufferedInputs=[null,null];run?.resetInputs();}
 const gameKeys=new Set(maps.flatMap(m=>Object.values(m)));
 window.addEventListener('keydown',e=>{
   if(e.code==='Tab') {
     const modal=['help-screen','result-screen','pause-screen'].map($).find(el=>!el.hidden);
     if(modal) {
-      const focusable=[...modal.querySelectorAll('button:not(:disabled),select,a[href]')],first=focusable[0],last=focusable.at(-1);
+      const focusable=[...modal.querySelectorAll('button:not(:disabled),select,a[href],summary')].filter(element=>element.getClientRects().length),first=focusable[0],last=focusable.at(-1);
       if(e.shiftKey && (document.activeElement===first || !modal.contains(document.activeElement))){e.preventDefault();last.focus();}
       else if(!e.shiftKey && (document.activeElement===last || !modal.contains(document.activeElement))){e.preventDefault();first.focus();}
     }
@@ -490,22 +528,22 @@ window.addEventListener('keydown',e=>{
   }
   if(mode!=='playing') return;
   if(gameKeys.has(e.code)) e.preventDefault();
-  if(!keys.has(e.code) && !e.repeat) pressed.add(e.code);keys.add(e.code);
+  if(!e.repeat)inputsController.press(e.code);
 });
-window.addEventListener('keyup',e=>keys.delete(e.code));
+window.addEventListener('keyup',e=>inputsController.release(e.code));
 window.addEventListener('blur',()=>{clearInput();if(mode==='playing') pauseGame();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden && mode==='playing') pauseGame();});
 window.addEventListener('gamepaddisconnected',()=>{if(mode==='playing') pauseGame();});
 document.querySelectorAll('[data-touch]').forEach(button=>{
   const code=button.dataset.touch;
-  button.addEventListener('pointerdown',e=>{if(mode!=='playing')return;e.preventDefault();button.setPointerCapture(e.pointerId);keys.add(code);pressed.add(code);});
-  for(const event of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(event,()=>keys.delete(code));
+  button.addEventListener('pointerdown',e=>{if(mode!=='playing')return;e.preventDefault();button.setPointerCapture(e.pointerId);inputsController.press(code);});
+  for(const event of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(event,()=>inputsController.release(code));
 });
 
 function clearRunViews() {
   for(const actor of actors.values()) removeActor(actor);actors.clear();
   for(const actor of previews) removeActor(actor);previews.length=0;
-  for(const map of [crateViews,pickupViews]) {for(const m of map.values())dispose(m);map.clear();}
+  for(const map of [crateViews,pickupViews,projectileViews]) {for(const m of map.values())dispose(m);map.clear();}
   for(const f of effects) dispose(f.mesh);effects.length=0;
   for(const f of floats)f.el.remove();floats.length=0;
   $('world-labels').replaceChildren();freeze=0;shake=0;announcementTime=0;
@@ -537,8 +575,18 @@ function backToMenu() {
   mode='menu';run=null;clearInput();clearRunViews();$('menu').hidden=false;$('hud').hidden=true;$('pause-screen').hidden=true;$('result-screen').hidden=true;$('help-screen').hidden=true;
   changeStage(0);refreshRoster();$('start').focus();
 }
-function openHelp() {$('help-screen').hidden=false;$('close-help').focus();clearInput();}
+function openHelp() {$('help-screen').hidden=false;$('combo-fighter').value=FIGHTERS[config.fighters[config.editing]].id;renderMoveList();$('close-help').focus();clearInput();}
 function closeHelp() {$('help-screen').hidden=true;(mode==='paused'?$('resume'):$('open-help')).focus();}
+function renderMoveList() {
+  const fighter=$('combo-fighter').value,moves=techniquesFor(fighter);
+  $('discovery-count').textContent=`${moves.filter(move=>discovered.has(move.id)).length} / ${moves.length} DISCOVERED`;
+  const key=code=>code.replace('Key','').replace('Arrow','');
+  $('secret-moves').innerHTML=moves.map(move=>{
+    const command=commandFor(move),direction={forward:'right',back:'left',up:'up',down:'down'}[command.direction];
+    const examples=maps.map((map,i)=>`P${i+1}: ${key(map.guard)} → ${key(map[direction])} → ${key(map[command.finish])}`).join(' · ');
+    return `<article class="secret-move" style="--move-color:#${move.color.toString(16).padStart(6,'0')}"><div><h3>${move.name}</h3><span>${move.cost} ENERGY · ${move.cooldown}s</span></div><strong>${command.label}</strong><p>${move.description}</p><small>${examples} <span>(facing right)</span></small>${discovered.has(move.id)?'<b class="discovered">DISCOVERED ✓</b>':''}</article>`;
+  }).join('');
+}
 function refreshRoster() {
   document.querySelectorAll('.fighter').forEach((el,i)=>{
     el.classList.toggle('p1',config.fighters[0]===i);el.classList.toggle('p2',config.mode==='coop'&&config.fighters[1]===i);
@@ -550,6 +598,8 @@ function refreshRoster() {
   $('select-hint').textContent=`PICK PLAYER ${config.editing+1}`;
   const def=FIGHTERS[config.fighters[config.editing]];
   $('fighter-info').innerHTML=`<strong>${def.name.toUpperCase()}</strong><small>${def.role}</small><p>${def.desc}</p>${def.credit?`<p class="fighter-credit">${def.credit}</p>`:''}`;
+  $('fighter-info').insertAdjacentHTML('beforeend',`<button class="move-list-link" id="fighter-moves">4 SECRET TECHNIQUES · MOVE LIST ↗</button>`);
+  $('fighter-moves').onclick=()=>{openHelp();$('secret-manual').open=true;$('secret-manual').querySelector('summary').focus();};
   refreshPreviews();
 }
 function refreshPreviews() {
@@ -564,6 +614,8 @@ function refreshPreviews() {
   });
 }
 function setupMenu() {
+  for(const fighter of FIGHTERS){const option=document.createElement('option');option.value=fighter.id;option.textContent=fighter.name;$('combo-fighter').appendChild(option);}
+  $('combo-fighter').onchange=renderMoveList;
   for(const id of ['pause-screen','help-screen','result-screen']) {$(id).setAttribute('role','dialog');$(id).setAttribute('aria-modal','true');}
   for(const map of MAPS) {
     const option=document.createElement('option');option.value=map.id;option.textContent=map.name;$('map-select').appendChild(option);
@@ -657,9 +709,8 @@ function frame(now) {
   const inputs=pollInputs();
   if(mode==='playing' || mode==='menu')time+=dt;
   if(mode==='playing') {
-    if(freeze>0) {freeze-=dt; // Keep newly pressed attacks buffered across hit-stop frames.
-      inputs.forEach((input,i)=>{for(const action of ['light','heavy','special','dodge'])if(input[action])pressed.add(maps[i][action]);});
-    } else run.update(dt,inputs);
+    if(freeze>0) {freeze-=dt;inputs.forEach((input,i)=>{bufferedInputs[i]=mergeBufferedInput(bufferedInputs[i],input);});}
+    else {run.update(dt,inputs.map((input,i)=>mergeBufferedInput(bufferedInputs[i],input)));bufferedInputs=[null,null];}
     processEvents();syncViews(dt);updateHud();
     announcementTime-=dt;if(announcementTime<=0)$('announcement').classList.remove('active');
   }

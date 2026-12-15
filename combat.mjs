@@ -1,5 +1,6 @@
 // Deterministic, renderer-independent combat. All gameplay timers use simulation time.
 import { getMap } from './maps.mjs';
+import { createCommandState, readCommand, techniquesFor } from './techniques.mjs';
 
 export const FIGHTERS = [
   { id:'andy', name:'Andy', icon:'🧸', role:'THE ALL-ROUNDER', desc:'Fast paws. Big heart. A three-hit combo that means business.', hp:120, speed:6.5, power:1, size:1, color:0xdba654 },
@@ -26,8 +27,10 @@ export class StreetRun {
       hp:FIGHTERS[index].hp, sp:30, dodge:0, dodgeCooldown:0, invuln:1.5,
       attack:null, buffer:null, chain:0, chainTimer:0, down:0, revive:0,
       moving:false, walk:0, hurt:0, dx:0, dz:0,
+      command:createCommandState(),techniqueCooldowns:{},techniqueNotice:null,usedTechniques:new Set(),
+      guard:false,shield:0,shieldTime:0,counter:null,speedTime:0,speedBoost:1,
     }));
-    this.enemies = []; this.crates = []; this.pickups = []; this.events = [];
+    this.enemies = []; this.crates = []; this.pickups = []; this.projectiles=[]; this.events = [];
     this.stage = 0; this.wave = 0; this.delay = 1.8; this.elapsed = 0;
     this.score = 0; this.combo = 0; this.bestCombo = 0; this.comboTimer = 0;
     this.sync = 0; this.lastHitter = null; this.kills = 0; this.revives = 0;
@@ -37,6 +40,9 @@ export class StreetRun {
   }
   emit(type, data={}) { this.events.push({ type, ...data }); }
   drainEvents() { return this.events.splice(0); }
+  resetInputs() {
+    for(const p of this.players){p.command=createCommandState();p.guard=false;if(p.buffer?.kind==='technique')p.buffer=null;}
+  }
   makeCrates() {
     this.crates = [-11,11].map((x,i) => ({ id:`c${this.stage}-${i}`, x, z:i ? -2.8:2.8, hp:28 }));
   }
@@ -47,6 +53,7 @@ export class StreetRun {
       speed:boss ? 2.2 : runner ? 4.3 : brute ? 1.9 : 2.8, cooldown:1+this.random(),
       attack:null, stun:0, hurt:0, dead:false, moving:false, walk:0, enraged:false,
       guard:type === 'brute', size:boss ? 1.65 : brute ? 1.2 : runner ? .88 : 1,
+      airY:0,airVelocity:0,slow:0,
     };
     this.enemies.push(e);
     return e;
@@ -72,6 +79,7 @@ export class StreetRun {
     this.players.forEach((p,i) => this.updatePlayer(p, inputs[i] || {}, dt));
     if (this.players.every(p => p.hp <= 0)) { this.finish(false); return; }
     this.updateRevives(inputs,dt);
+    this.updateProjectiles(dt);
     this.enemies.forEach(e => this.updateEnemy(e,dt));
     // Separate enemy bodies so silhouettes and attack telegraphs stay readable.
     for (let i=0;i<this.enemies.length;i++) for (let j=i+1;j<this.enemies.length;j++) {
@@ -94,35 +102,51 @@ export class StreetRun {
   updatePlayer(p, input, dt) {
     for (const key of ['invuln','dodgeCooldown','chainTimer','hurt']) p[key]=Math.max(0,p[key]-dt);
     p.moving=false;
-    if (p.hp<=0) { p.down=Math.max(0,p.down-dt); p.attack=null; p.buffer=null; return; }
+    if (p.hp<=0) { p.down=Math.max(0,p.down-dt); p.attack=null; p.buffer=null; p.command=createCommandState();p.guard=false;p.shield=0;p.counter=null;return; }
+    for(const id of Object.keys(p.techniqueCooldowns))p.techniqueCooldowns[id]=Math.max(0,p.techniqueCooldowns[id]-dt);
+    p.shieldTime=Math.max(0,p.shieldTime-dt);if(!p.shieldTime)p.shield=0;
+    p.speedTime=Math.max(0,p.speedTime-dt);if(!p.speedTime)p.speedBoost=1;
+    if(p.counter){p.counter.time-=dt;if(p.counter.time<=0)p.counter=null;}
+    if(p.techniqueNotice){p.techniqueNotice.time-=dt;if(p.techniqueNotice.time<=0)p.techniqueNotice=null;}
     p.sp=Math.min(100,p.sp+dt*1.8);
     if (p.buffer) { p.buffer.life-=dt; if (p.buffer.life<=0) p.buffer=null; }
-    if (input.light || input.heavy || input.special) p.buffer={ kind:input.special?'special':input.heavy?'heavy':'light',life:.2 };
+    const command=readCommand(p.command,input,this.elapsed,p.facing);
+    if(command){
+      p.buffer={kind:'technique',move:techniquesFor(p.def.id).find(move=>move.slot===command.slot),facing:command.facing,life:.45};
+      // Normal hits can link into a command after impact, never before windup.
+      if(p.attack&&!p.attack.move&&p.attack.kind!=='special'&&p.attack.time>=p.attack.windup+.06)p.attack=null;
+    }else if(input.light || input.heavy || input.special) p.buffer={ kind:input.special?'special':input.heavy?'heavy':'light',life:.2 };
     let mx=input.x || 0, mz=input.z || 0;
     const mag=Math.hypot(mx,mz); if (mag>1) { mx/=mag; mz/=mag; }
-    if (input.dodge && !p.dodgeCooldown) {
+    if (input.dodge && !command && !p.dodgeCooldown) {
       p.dodge=.28; p.dodgeCooldown=.85; p.invuln=.36; p.attack=null;
+      p.counter=null;p.command=createCommandState();p.buffer=null;
       p.dx=mag ? mx:p.facing; p.dz=mag ? mz:0;
       this.emit('dodge',{ player:p.id,x:p.x,z:p.z });
     }
     if (p.dodge>0) {
       p.dodge-=dt; p.x+=p.dx*17*dt; p.z+=p.dz*17*dt;
     } else {
-      if (!p.attack && p.buffer) { const kind=p.buffer.kind; p.buffer=null; this.startAttack(p,kind); }
+      if (!p.attack && p.buffer) { const pending=p.buffer; p.buffer=null;if(pending.kind==='technique')this.startTechnique(p,pending.move,pending.facing);else this.startAttack(p,pending.kind); }
       if (p.attack) {
-        const a=p.attack; a.time+=dt;
-        if (!a.hit && a.time>=a.windup) { a.hit=true; this.resolveAttack(p,a); }
+        const a=p.attack,previous=a.time;a.time+=dt;
+        if(a.move)this.updateTechnique(p,a,previous);
+        else if (!a.hit && a.time>=a.windup) { a.hit=true; this.resolveAttack(p,a); }
         if (a.time>=a.duration) p.attack=null;
       }
+      p.guard=!!input.guard&&!p.attack&&!input.revive;
       if (!p.attack && !input.revive) {
-        p.x+=mx*p.def.speed*dt; p.z+=mz*p.def.speed*.8*dt;
-        p.moving=mag>.05; if (Math.abs(mx)>.1) p.facing=Math.sign(mx);
+        const speed=p.def.speed*p.speedBoost*(p.guard?.3:1);
+        p.x+=mx*speed*dt; p.z+=mz*speed*.8*dt;
+        p.moving=mag>.05; if (Math.abs(mx)>.1&&!p.guard) p.facing=Math.sign(mx);
       }
     }
+    if(p.dodge>0)p.guard=false;
     p.x=clamp(p.x,-16,16); p.z=clamp(p.z,-4,4);
     p.walk+=dt*(p.moving ? 11:2);
   }
   startAttack(p,kind) {
+    p.counter=null;p.guard=false;
     if (kind==='special' && p.sp<100 && this.sync<100) { this.emit('float',{x:p.x,z:p.z,text:'CHARGING',color:'#a7b3c7'}); return; }
     if (kind==='special') {
       const team=this.sync>=100 && this.players.length>1 && this.players.every(q=>q.hp>0);
@@ -143,25 +167,47 @@ export class StreetRun {
     }
     this.emit('swing',{player:p.id,kind});
   }
+  startTechnique(p,move,facing=p.facing) {
+    if(!move||p.hp<=0||p.attack||p.dodge>0)return false;
+    const cooldown=p.techniqueCooldowns[move.id]||0;
+    if(cooldown>0||p.sp<move.cost){
+      const text=cooldown>0?`${move.name.toUpperCase()} · ${cooldown.toFixed(1)}s`:`NEED ${move.cost} ENERGY`;
+      p.techniqueNotice={text,time:1.4};this.emit('float',{x:p.x,z:p.z,text,color:'#a7b3c7'});return false;
+    }
+    p.sp-=move.cost;p.techniqueCooldowns[move.id]=move.cooldown;p.facing=facing;p.guard=false;p.counter=null;p.chain=0;p.chainTimer=0;
+    p.attack={kind:'technique',move,time:0,windup:move.windup,duration:move.duration,hit:false,pulses:0,facing};
+    p.techniqueNotice={text:move.name.toUpperCase(),time:2};p.usedTechniques.add(move.id);
+    this.emit('technique',{player:p.id,fighter:p.def.id,id:move.id,name:move.name,style:move.style,color:move.color,x:p.x,z:p.z,cost:move.cost});
+    this.emit('swing',{player:p.id,kind:'technique'});return true;
+  }
+  updateTechnique(p,a,previous) {
+    const move=a.move;
+    if(move.style==='dash'||move.style==='leap'){
+      const progress=t=>clamp((t-a.windup*.4)/(a.duration*.78-a.windup*.4),0,1);
+      p.x=clamp(p.x+a.facing*(move.travel||0)*(progress(a.time)-progress(previous)),-16,16);
+    }
+    const hits=move.hits||1;
+    while(a.pulses<hits&&a.time>=a.windup+a.pulses*(move.interval||.16)){
+      a.pulses++;a.hit=true;
+      if(move.style==='projectile')this.spawnProjectile(p,move,a.facing);
+      else if(move.style==='support'){
+        for(const ally of this.players)if(ally.hp>0&&(ally===p||(move.teamRadius&&distance(p,ally)<=move.teamRadius))){
+          ally.hp=Math.min(ally.def.hp,ally.hp+(move.heal||0));ally.shield=Math.max(ally.shield,move.shield||0);ally.shieldTime=Math.max(ally.shieldTime,move.buffTime||0);
+          this.emit('heal',{x:ally.x,z:ally.z,text:move.heal?`+${move.heal} HP`:`SHIELD +${move.shield}`});
+        }
+      }else if(move.style==='counter')p.counter={time:move.counterTime,move};
+      else if(move.style==='blink'){
+        p.x=clamp(p.x-a.facing*move.travel,-16,16);p.invuln=Math.max(p.invuln,.45);p.speedBoost=move.speedBoost;p.speedTime=move.buffTime;
+      }else this.resolveAttack(p,{...move,move,kind:'technique',facing:a.facing,radial:move.style==='spin'||move.style==='quake'});
+    }
+  }
   resolveAttack(p,a) {
-    const radial=a.kind==='special';
-    this.emit('strike',{player:p.id,x:p.x,z:p.z,facing:p.facing,kind:a.kind,team:a.team,finisher:a.finisher,range:a.range});
-    const canHit = e => radial ? distance(p,e)<=a.range : Math.abs(e.z-p.z)<1.55 && Math.abs(e.x-p.x)<=a.range && (e.x-p.x)*p.facing>-.55;
+    const radial=a.radial||a.kind==='special',facing=a.facing||p.facing;
+    this.emit('strike',{player:p.id,x:p.x,z:p.z,facing,kind:a.kind,team:a.team,finisher:a.finisher,range:a.range,style:a.move?.style,color:a.move?.color});
+    const canHit = e => (a.move?.style!=='quake'||(e.airY||0)<.45)&&(radial ? distance(p,e)<=a.range : Math.abs(e.z-p.z)<(a.lane||1.55) && Math.abs(e.x-p.x)<=a.range && (e.x-p.x)*facing>-.55);
     for (const e of this.enemies) {
       if (e.dead || !canHit(e)) continue;
-      const blocked=e.guard && a.kind==='light' && !a.finisher && e.stun<=0;
-      const damage=a.damage*p.def.power*(blocked?.22:1);
-      if (e.guard && !blocked) { e.guard=false; this.emit('float',{x:e.x,z:e.z,text:'GUARD BREAK',color:'#6fe4ed'}); }
-      e.hp=Math.max(0,e.hp-damage); e.hurt=.18;
-      if (!blocked) { e.stun=e.type==='boss'?.16:a.kind==='heavy'?.65:.34; e.attack=null; }
-      e.x=clamp(e.x+p.facing*(blocked?.1:radial?1.8:a.finisher?1.3:.35),-16,16);
-      p.sp=Math.min(100,p.sp+(blocked?2:7));
-      this.combo++; this.bestCombo=Math.max(this.bestCombo,this.combo); this.comboTimer=3;
-      if (this.players.length>1 && this.lastHitter!==null && this.lastHitter!==p.id) this.sync=Math.min(100,this.sync+12);
-      this.lastHitter=p.id;
-      this.score+=Math.round(damage)*(1+Math.floor(this.combo/10));
-      this.emit('hit',{x:e.x,z:e.z,damage:Math.round(damage),blocked,heavy:a.kind!=='light'||a.finisher,player:p.id});
-      if (!e.hp) { e.dead=true; e.attack=null; this.kills++; this.score+=e.type==='boss'?2500:150; this.emit('ko',{id:e.id,x:e.x,z:e.z}); }
+      this.hitEnemy(p,e,{...a,radial,facing});
     }
     for (const c of this.crates) if (c.hp>0 && canHit(c)) {
       c.hp-=a.damage*p.def.power;
@@ -169,11 +215,62 @@ export class StreetRun {
       if (c.hp<=0) { this.pickups.push({id:`food-${c.id}`,x:c.x,z:c.z,life:30}); this.emit('break',{x:c.x,z:c.z}); }
     }
   }
+  hitEnemy(p,e,a) {
+    const blocked=!!(e.guard&&!a.breakGuard&&(a.move||a.kind==='light'&&!a.finisher)&&e.stun<=0);
+    const damage=a.damage*p.def.power*(blocked?.22:1);
+    if(e.guard&&!blocked){e.guard=false;this.emit('float',{x:e.x,z:e.z,text:'GUARD BREAK',color:'#6fe4ed'});}
+    e.hp=Math.max(0,e.hp-damage);e.hurt=.18;
+    if(!blocked){
+      e.stun=Math.max(e.stun,e.type==='boss'?.16:a.kind==='heavy'?.65:.34);e.attack=null;
+      if(a.launch&&e.type!=='boss'){e.airVelocity=a.launch;e.stun=Math.max(e.stun,.6);}
+      if(a.slow)e.slow=Math.max(e.slow,a.slow);
+    }
+    const push=blocked?.1:a.knockback??(a.radial?1.8:a.finisher?1.3:.35),sign=a.radial?(Math.sign(e.x-p.x)||a.facing):a.facing;
+    e.x=clamp(e.x+sign*push,-16,16);
+    if(!a.move)p.sp=Math.min(100,p.sp+(blocked?2:7));
+    if(a.healOnHit&&!blocked&&p.hp>0){p.hp=Math.min(p.def.hp,p.hp+a.healOnHit);this.emit('heal',{x:p.x,z:p.z,text:`+${a.healOnHit} HP`});}
+    this.combo++;this.bestCombo=Math.max(this.bestCombo,this.combo);this.comboTimer=3;
+    if(this.players.length>1&&this.lastHitter!==null&&this.lastHitter!==p.id)this.sync=Math.min(100,this.sync+(a.move?4:12));
+    this.lastHitter=p.id;this.score+=Math.round(damage)*(1+Math.floor(this.combo/10));
+    this.emit('hit',{x:e.x,z:e.z,damage:Math.round(damage),blocked,heavy:a.kind!=='light'||a.finisher,player:p.id});
+    if(!e.hp){e.dead=true;e.attack=null;this.kills++;this.score+=e.type==='boss'?2500:150;this.emit('ko',{id:e.id,x:e.x,z:e.z});}
+  }
+  spawnProjectile(p,move,facing) {
+    this.projectiles.push({id:`shot${this.serial++}`,owner:p.id,move,x:p.x+facing*.55,z:p.z,vx:facing*move.speed,vz:0,facing,distance:0,life:move.returning?4:2.5,returning:false,targets:new Set(),bounces:move.bounces||0,pierce:move.pierce||1});
+  }
+  updateProjectiles(dt) {
+    for(const shot of this.projectiles){
+      const p=this.players.find(p=>p.id===shot.owner);if(!p||p.hp<=0){shot.life=0;continue;}
+      const move=shot.move;shot.life-=dt;
+      if(shot.life<=0)continue;
+      if(move.returning&&!shot.returning&&shot.distance>=move.range){shot.returning=true;shot.targets.clear();}
+      if(shot.returning){const aim=direction(shot,p);shot.vx=aim.x*move.speed;shot.vz=aim.z*move.speed;if(distance(shot,p)<.55){shot.life=0;continue;}}
+      const old={x:shot.x,z:shot.z};shot.x+=shot.vx*dt;shot.z+=shot.vz*dt;shot.distance+=move.speed*dt;
+      const dx=shot.x-old.x,dz=shot.z-old.z;
+      const intersects=e=>{const t=clamp(((e.x-old.x)*dx+(e.z-old.z)*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(e.x-old.x-dx*t,e.z-old.z-dz*t)<(move.radius||.38)+.38;};
+      const targets=[...this.enemies.filter(e=>!e.dead),...this.crates.filter(c=>c.hp>0)].filter(e=>!shot.targets.has(e.id)&&intersects(e)).sort((a,b)=>distance(old,a)-distance(old,b));
+      for(const target of targets){
+        shot.targets.add(target.id);
+        if(target.type)this.hitEnemy(p,target,{...move,move,kind:'technique',facing:Math.sign(shot.vx)||shot.facing});
+        else {target.hp-=move.damage*p.def.power;if(target.hp<=0){this.pickups.push({id:`food-${target.id}`,x:target.x,z:target.z,life:30});this.emit('break',{x:target.x,z:target.z});}}
+        this.emit('projectileHit',{x:target.x,z:target.z,color:move.color});
+        if(shot.bounces){
+          const next=this.enemies.filter(e=>!e.dead&&!shot.targets.has(e.id)&&distance(e,target)<6).sort((a,b)=>distance(a,target)-distance(b,target))[0];
+          if(next){shot.bounces--;shot.x=target.x;shot.z=target.z;const aim=direction(shot,next);shot.vx=aim.x*move.speed;shot.vz=aim.z*move.speed;break;}
+        }
+        if(!move.returning&&shot.targets.size>=shot.pierce){shot.life=0;break;}
+      }
+      if(!move.returning&&(shot.distance>=move.range||Math.abs(shot.x)>19||Math.abs(shot.z)>6))shot.life=0;
+    }
+    this.projectiles=this.projectiles.filter(shot=>shot.life>0);
+  }
   updateEnemy(e,dt) {
     if (e.dead) return;
+    e.slow=Math.max(0,e.slow-dt);
+    if(e.airY>0||e.airVelocity>0){e.airVelocity-=18*dt;e.airY=Math.max(0,e.airY+e.airVelocity*dt);if(!e.airY)e.airVelocity=0;e.attack=null;}
     e.hurt=Math.max(0,e.hurt-dt); e.cooldown=Math.max(0,e.cooldown-dt);
     e.moving=false;
-    if (e.stun>0) { e.stun-=dt; return; }
+    if (e.stun>0||e.airY>0) { e.stun=Math.max(0,e.stun-dt);e.moving=false;return; }
     const targets=this.players.filter(p=>p.hp>0);
     const target=targets.sort((a,b)=>distance(e,a)-distance(e,b))[0];
     if (!target) return;
@@ -194,7 +291,7 @@ export class StreetRun {
     const d=distance(e,target);
     e.facing=Math.sign(target.x-e.x)||e.facing;
     if (d>1.8) {
-      const v=direction(e,target), speed=e.speed*(d>9?1.25:1);
+      const v=direction(e,target), speed=e.speed*(d>9?1.25:1)*(e.slow>0?.45:1);
       e.x+=v.x*speed*dt; e.z+=v.z*speed*dt; e.moving=true; e.walk+=dt*9;
     } else if (!e.cooldown && this.enemies.filter(q=>q.attack && !q.attack.hit).length<(this.players.length+1)) {
       const boss=e.type==='boss';
@@ -206,10 +303,26 @@ export class StreetRun {
   }
   damagePlayer(p,damage,source) {
     if (p.invuln>0 || p.hp<=0) return;
-    p.hp=Math.max(0,p.hp-damage); p.invuln=.7; p.hurt=.25; p.attack=null; p.revive=0;
+    if(p.counter){
+      const move=p.counter.move;p.counter=null;p.invuln=.5;p.attack=null;p.buffer=null;
+      if(source.x!==p.x)p.facing=Math.sign(source.x-p.x);
+      this.resolveAttack(p,{...move,move,kind:'technique',facing:p.facing});
+      // The counter already dealt damage; this recovery animates the riposte
+      // without scheduling another hit or charging energy a second time.
+      p.attack={kind:'heavy',time:0,windup:0,duration:.3,hit:true,damage:0,range:move.range};
+      this.emit('float',{x:p.x,z:p.z,text:'COUNTER!',color:'#6fe4ed'});return;
+    }
+    const guarded=p.guard&&!p.attack&&p.dodge<=0&&(source.x-p.x)*p.facing>=-.1&&Math.abs(source.z-p.z)<2.4;
+    const armored=!!p.attack?.move?.armor;
+    if(guarded){damage*=.25;this.emit('float',{x:p.x,z:p.z,text:'GUARD',color:'#6fe4ed'});}
+    if(armored)damage*=.5;
+    const absorbed=Math.min(p.shield,damage);p.shield-=absorbed;damage-=absorbed;
+    if(absorbed)this.emit('float',{x:p.x,z:p.z,text:'SHIELD',color:'#6fe4ed'});
+    p.hp=Math.max(0,p.hp-damage);p.invuln=.7;p.hurt=guarded||armored||!damage?0:.25;
+    if(!armored&&!guarded&&damage>0){p.attack=null;p.buffer=null;p.command=createCommandState();}p.revive=0;
     const v=direction(source,p); p.x=clamp(p.x+v.x*.6,-16,16); p.z=clamp(p.z+v.z*.6,-4,4);
     this.comboTimer=Math.min(this.comboTimer,.6);
-    this.emit('playerHit',{player:p.id,x:p.x,z:p.z,damage:Math.round(damage)});
+    if(damage>0)this.emit('playerHit',{player:p.id,x:p.x,z:p.z,damage:Math.round(damage)});
     if (!p.hp) { p.down=25; this.emit('announce',{title:`${p.def.name.toUpperCase()} IS DOWN`,kicker:this.players.length>1?'STAY CLOSE / HOLD REVIVE':'END OF THE ROAD'}); }
   }
   updateRevives(inputs,dt) {
@@ -224,6 +337,7 @@ export class StreetRun {
     }
   }
   clearWave() {
+    this.projectiles=[];this.resetInputs();
     if (this.stage===this.map.stages.length-1 && this.wave===3) { this.finish(true); return; }
     this.score+=500;
     for (const p of this.players) {
@@ -239,6 +353,7 @@ export class StreetRun {
     }
   }
   finish(won) {
+    this.projectiles=[];this.resetInputs();
     this.status=won?'won':'lost';
     if (won) this.score+=5000+Math.max(0,Math.round(900-this.elapsed))*10;
     this.emit('finish',{won});

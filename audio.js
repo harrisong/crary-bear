@@ -39,6 +39,7 @@ export class StreetAudio {
     if(name==='hurt') {this.tone(85,.2,.6,'sawtooth',32);this.hiss(.08,.2,500);}
     if(name==='heal') {this.tone(440,.2,.3,'sine',880);this.tone(660,.3,.2,'sine',1320);}
     if(name==='special') {this.tone(60,.7,.8,'sawtooth',240);this.hiss(.24,.35,350);}
+    if(name==='technique') {this.tone(220,.16,.23,'triangle',660);this.tone(440,.23,.15,'sine',880);}
     if(name==='select') this.tone(550,.05,.12,'triangle',850);
   }
   update(playing) {

@@ -6,6 +6,8 @@ A playable 3D arcade street-brawler vertical slice built from the original Crary
 
 **Original game concept and ideation:** Alice Cheung Hui Kiu — [alicecheung928@msn.com](mailto:alicecheung928@msn.com).
 
+**Gameplay inspiration:** Hong Kong’s *Little Fighter 2*, especially its character-specific directional special commands and local co-op combat.
+
 **Maltese (Line Dog / Line Puppy, 線條小狗):** character by [Moonlab Studio](https://store.line.me/stickershop/author/173491/en). The game includes a locally built procedural 3D interpretation and SVG portrait, with head, body, ear, limb and face proportions measured off the supplied vinyl-figure photograph; the character credit also appears in crew selection.
 
 **Golden Retriever:** Maltese’s partner from Moonlab Studio’s *Couple Doggy* series. The game’s smooth golden model, drooping ears and slim red collar follow the supplied vinyl-figure reference. Both puppies have creator credits in crew selection, and either player can pick either character.
@@ -39,12 +41,36 @@ Changing maps previews the environment in crew select. All five maps support sol
 | Move | WASD | Arrow keys | Left stick / D-pad |
 | Light attack | F | J | X / west face button |
 | Heavy attack | G | K | Y / north face button |
+| Hold guard / begin a command | E | U | LB |
 | Dodge | Space | Right Shift | A / south face button or LT |
 | Special | H | L | B / east face button or RT |
 | Revive nearby partner | Hold R | Hold Enter | Hold RB |
 | Pause / resume | Escape | Escape | Start |
 
 Controllers occupy P1 and P2 slots in browser connection order. A single controller controls P1 and can be combined with P2's keyboard controls. On-screen touch controls operate P1. Co-op is **local/shared-screen**, with no network lobby.
+
+### Secret techniques — 28 character-specific combos
+
+Every fighter has four LF2-inspired commands. **Tap Guard → direction → Light or Heavy**, in that order, within **1.15 seconds**, leaving no more than **0.65 seconds** between steps. Forward and Back are relative to the direction you faced when pressing Guard; Up and Down are the depth-lane controls. Enter a fresh direction after Guard; return a held stick to neutral first. Guard may stay held through the sequence. The same sequences work with keyboard, controller and touch buttons.
+
+| Fighter | Guard → Forward → Light | Guard → Up → Light | Guard → Down → Heavy | Guard → Back → Heavy |
+| --- | --- | --- | --- | --- |
+| **Andy** | **Paw Wave** · 20 energy — golden lane projectile | **Rising Bear** · 25 — paw uppercut launcher | **Honey Cyclone** · 35 — three radial paw sweeps | **Honey Guard** · 30 — 12 HP + personal shield |
+| **Angus** | **Iron Shoulder** · 25 — armored, guard-breaking charge | **Freight Uppercut** · 30 — heavy guard-breaking launcher | **Seismic Stomp** · 45 — wide ground impact, guard break and slow | **Iron Wall** · 25 — negate one hit and retaliate |
+| **小女子** | **Ribbon Dart** · 20 — pierce three targets | **Sky Ribbon** · 25 — aerial rising kick | **Petal Tempest** · 35 — four-hit rushing kick sequence | **Afterimage Step** · 25 — evasive backstep + temporary speed boost |
+| **Gary** | **Neon Burst** · 25 — three rapid lane shots | **Skyhook** · 25 — fast launcher | **Alley Ricochet** · 35 — chain a shot through three nearby foes | **Ace Counter** · 30 — timed parry and powerful cross |
+| **Quokka** | **Smile Pulse** · 20 — slowing projectile | **Joey Hop** · 25 — springy two-paw launcher | **Pouch Quake** · 35 — belly bounce, crowd push and slow | **Still Smiling** · 40 — 24 HP + shields for nearby crew |
+| **Maltese** | **Love Letter** · 20 — heart bolt; heal 8 HP on hit | **Puppy Pounce** · 25 — leaping paw strike | **Zoomie Spiral** · 35 — four fast radial spins | **Warm Cuddle** · 35 — 18 HP + light shields for nearby crew |
+| **Golden Retriever** | **Fetch!** · 25 — returning bone, one hit each way | **Golden Bound** · 25 — forward two-paw launcher | **Tailwind Sweep** · 30 — wide tail sweep, knockback and slow | **Pack Promise** · 35 — strong, temporary shields for nearby crew |
+
+**Example:** with Andy facing right, P1 presses **E → D → F** for Paw Wave; P2 presses **U → Right → J**. Facing left, replace Right with Left (**E → A → F** for P1). On a standard controller, use **LB → Forward → X**.
+
+- Techniques spend personal energy and have individual cooldowns; the full-meter one-button special and Crew Sync remain available. Landing normal hits and passive regeneration refill energy. Techniques do not refund their own energy on hit.
+- The HUD’s four arrows correspond to the table columns: each shows its energy cost when idle and seconds remaining during cooldown. Ready moves light up. Input progress and the executed move’s name appear underneath.
+- Choose **Move List** in crew selection, or **Pause → Controls → Reveal the Secret Techniques**, for descriptions, key sequences, costs and cooldowns. All moves work immediately; successfully using one records its discovery locally. No unlock grind is required.
+- Guarding reduces frontal damage by 75% and slows movement. Counter techniques negate one hit during a short active window. Shields absorb damage and expire; healing and crew shields affect only standing allies in range, so normal revives still matter.
+- Launchers lift ordinary enemies for follow-ups; bosses stay planted. Ground quakes pass under airborne targets. Projectiles respect lanes, with Ribbon Dart piercing, Alley Ricochet chaining across nearby lanes, and Fetch returning to its owner.
+- Each player has independent command history, energy, cooldowns and effects. Ordered input edges survive fast taps and hit-stop. Pause, focus loss, dodging, damaging interruptions and wave transitions clear pending commands.
 
 ### Combat
 
@@ -111,8 +137,12 @@ The refinement script uses NumPy, SciPy, trimesh, Pillow and OpenCV from `.venv`
 - `character-rig.js`: fitted skeletons, skin-weight preparation, per-character motion, arm IK, materials and contact shadows.
 - `tools/refine_models.py`: reproducible mesh/texture cleanup and refined GLB export.
 - `combat.mjs`: renderer-independent combat simulation, enemies, co-op systems, scoring and run progression.
+- `techniques.mjs`: 28 move definitions, costs, cooldowns and facing-relative command recognition.
+- `controls.mjs`: ordered keyboard/touch/controller input edges, stick hysteresis and hit-stop buffering.
+- `technique-motion.js`: casting, launching, leaping, spinning, dashing and guard poses over each character’s fitted rig.
 - `audio.js`: Web Audio soundtrack and effects. Audio starts after a user gesture.
 - `combat.test.mjs`: deterministic gameplay regression tests.
+- `techniques.test.mjs`, `tests/techniques.cjs`: command timing, move mechanics, co-op isolation and real browser input/rendering checks.
 - `tests/test_model_refinement.py`: geometry, UV, texture, roughness-channel and GLB-export regression tests.
 - `game.js`: original prototype source, retained as reference; the new entry point loads `street.js`.
 - `models/`, `crops_proc/`: existing character and environment assets. Kenney asset license files remain in their respective scene-kit directories.
@@ -124,6 +154,10 @@ Node.js 18+:
 
 ```sh
 node --test combat.test.mjs
+node --test techniques.test.mjs
+node --check techniques.mjs
+node --check controls.mjs
+node --check technique-motion.js
 node --check street.js
 node --check airport-map.js
 node --check hong-kong-maps.js
@@ -148,9 +182,12 @@ npm install --prefix /tmp/opencode/crary-browser playwright
 /tmp/opencode/crary-browser/node_modules/.bin/playwright install chromium
 NODE_PATH=/tmp/opencode/crary-browser/node_modules node tests/startup.cjs
 NODE_PATH=/tmp/opencode/crary-browser/node_modules node tests/quokka.cjs
+NODE_PATH=/tmp/opencode/crary-browser/node_modules node tests/techniques.cjs
 ```
 
 These checks start a match with all third-party requests blocked, simulate a stalled font host, verify missing-module errors and reload recovery, and check unsupported-browser, unavailable-WebGL and slow-start messages. Set `GAME_URL` to test a deployed URL, or `CHROMIUM_PATH` to use an existing Chromium executable.
+
+The technique browser checks enter all 28 commands with real keyboard events, sample animated skin on all seven rigs, verify the HUD and saved discoveries, exercise two controller slots together, and use the touch controls and scrolling move list on a mobile viewport. The simulation checks cover mirrored inputs, expired/wrong sequences, fast taps, hit-stop, costs/cooldowns, projectiles, ricochets, returning hits, launchers, multi-hit timing, guards, armor, counters, healing, shields and effect cleanup.
 
 For real-mesh regression checks and a four-character pose viewer, open **http://localhost:8080/tests/character-rig.html** while the server is running. The **Models** selector compares Original and Refined assets under the same lights. Checks cover bind-pose fidelity, weight normalization, visible hand/foot deformation, independent co-op skeletons, resource disposal, seam normals, and roughness integration. Preview poses include walking, idle, light/heavy attacks, specials, dodges, and downed poses. A static inspection link is **http://localhost:8080/tests/character-rig.html?models=refined&paused=1&pose=idle**.
 
