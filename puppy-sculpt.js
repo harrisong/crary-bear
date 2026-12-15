@@ -20,19 +20,26 @@ export function skinPuppyGeometry(geometry,weightsAt) {
   return geometry;
 }
 
-export function createPuppySculpt({forms,weightsAt,resolution=64,extent=1.5,offsetY=1.25,outlineWidth=.022}) {
-  const shapes=forms.map(form=>({...form,cos:Math.cos(form.angle||0),sin:Math.sin(form.angle||0),unit:Math.min(...form.radius)}));
+export function createPuppySculpt({forms,weightsAt,resolution=64,extent=1.5,offsetY=1.25,outlineWidth=.022,polygons,analyticNormals=false}) {
+  const shapes=forms.map(form=>({...form,cos:Math.cos(form.angle||0),sin:Math.sin(form.angle||0),unit:Math.min(...form.radius),spin:!!form.angle}));
+  // Each form is skipped once its own lower bound (the max-norm under-estimates
+  // the r-norm) can no longer reach the running distance through the smooth
+  // minimum, so a denser grid costs far fewer pow() calls than the voxel count.
   function field(x,y,z) {
     let distance=10;
     for(const f of shapes) {
       const dx=x-f.center[0],dy=y-f.center[1],dz=z-f.center[2];
-      const px=Math.abs((dx*f.cos+dy*f.sin)/f.radius[0]),py=Math.abs((-dx*f.sin+dy*f.cos)/f.radius[1]),pz=Math.abs(dz/f.radius[2]);
+      const px=Math.abs(f.spin?(dx*f.cos+dy*f.sin)/f.radius[0]:dx/f.radius[0]);
+      const py=Math.abs(f.spin?(-dx*f.sin+dy*f.cos)/f.radius[1]:dy/f.radius[1]);
+      const pz=Math.abs(dz/f.radius[2]);
+      if((Math.max(px,py,pz)-1)*f.unit>=distance+f.join)continue;
       const shape=(Math.pow(px**f.round+py**f.round+pz**f.round,1/f.round)-1)*f.unit;
       distance=blend(distance,shape,f.join);
     }
     return distance;
   }
-  const placeholder=new THREE.MeshBasicMaterial(),sculpt=new MarchingCubes(resolution,placeholder,false,false,50000);
+  const budget=polygons||Math.max(50000,Math.round(resolution*resolution*14));
+  const placeholder=new THREE.MeshBasicMaterial(),sculpt=new MarchingCubes(resolution,placeholder,false,false,budget);
   sculpt.isolation=0;
   for(let z=0;z<resolution;z++)for(let y=0;y<resolution;y++)for(let x=0;x<resolution;x++) {
     sculpt.field[z*resolution*resolution+y*resolution+x]=-field((x/resolution*2-1)*extent,(y/resolution*2-1)*extent+offsetY,(z/resolution*2-1)*extent);
@@ -42,6 +49,24 @@ export function createPuppySculpt({forms,weightsAt,resolution=64,extent=1.5,offs
   for(const key of ['position','normal'])raw.setAttribute(key,new THREE.Float32BufferAttribute(sculpt.geometry.attributes[key].array.slice(0,sculpt.count*3),3));
   raw.scale(extent,extent,extent);raw.translate(0,offsetY,0);raw.normalizeNormals();
   const geometry=mergeVertices(raw,1e-5);raw.dispose();sculpt.geometry.dispose();placeholder.dispose();
+  // Marching-cubes normals are interpolated from the voxel grid, so they keep a
+  // faint stair-step across broad curves. Re-deriving them from the field's own
+  // gradient gives the vinyl-toy surface a clean, continuous highlight.
+  if(analyticNormals) {
+    const position=geometry.attributes.position,normal=geometry.attributes.normal,step=extent/resolution*.6;
+    for(let i=0;i<position.count;i++) {
+      const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+      let nx=field(x+step,y,z)-field(x-step,y,z);
+      let ny=field(x,y+step,z)-field(x,y-step,z);
+      let nz=field(x,y,z+step)-field(x,y,z-step);
+      const length=Math.hypot(nx,ny,nz);
+      if(!length)continue;
+      nx/=length;ny/=length;nz/=length;
+      if(nx*normal.getX(i)+ny*normal.getY(i)+nz*normal.getZ(i)<0){nx=-nx;ny=-ny;nz=-nz;}
+      normal.setXYZ(i,nx,ny,nz);
+    }
+    normal.needsUpdate=true;
+  }
   skinPuppyGeometry(geometry,weightsAt);geometry.computeBoundingSphere();
   let outline=null;
   if(outlineWidth) {

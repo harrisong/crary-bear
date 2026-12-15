@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createMalteseRig } from '../maltese-character.js?v=couple-1';
+import { createMalteseRig } from '../maltese-character.js?v=line-dog-2';
 import { createRetrieverRig } from '../retriever-character.js';
 import { FIGHTERS } from '../combat.mjs?v=couple-1';
 import { createContactShadow } from '../character-rig.js';

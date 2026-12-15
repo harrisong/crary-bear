@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createPuppySculpt, createPuppyBody, skinPuppyGeometry } from './puppy-sculpt.js';
+import { createPuppySculpt, createPuppyBody, skinPuppyGeometry } from './puppy-sculpt.js?v=line-dog-2';
 
 // Golden Retriever / Couple Doggy by Moonlab Studio, modeled after the supplied
 // vinyl-figure photo: a seated puppy, broad head, dropped ears and slim red collar.

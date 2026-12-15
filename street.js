@@ -9,7 +9,7 @@ import { StreetRun, FIGHTERS, clamp } from './combat.mjs?v=couple-1';
 import { MAPS, getMap } from './maps.mjs';
 import { buildAirport } from './airport-map.js';
 import { buildMTR, buildSacredHeart, buildOceanPark } from './hong-kong-maps.js';
-import { createMalteseRig } from './maltese-character.js?v=couple-1';
+import { createMalteseRig } from './maltese-character.js?v=line-dog-2';
 import { createRetrieverRig } from './retriever-character.js';
 import { StreetAudio } from './audio.js';
 import { createCharacterRig, animateCharacterRig, createCharacterEnvironment, createContactShadow } from './character-rig.js';
