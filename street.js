@@ -5,12 +5,13 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { StreetRun, FIGHTERS, clamp } from './combat.mjs?v=couple-1';
+import { StreetRun, FIGHTERS, clamp } from './combat.mjs?v=quokka-plush-1';
 import { MAPS, getMap } from './maps.mjs';
 import { buildAirport } from './airport-map.js';
 import { buildMTR, buildSacredHeart, buildOceanPark } from './hong-kong-maps.js';
 import { createMalteseRig } from './maltese-character.js?v=line-dog-2';
 import { createRetrieverRig } from './retriever-character.js';
+import { createQuokkaRig } from './quokka-character.js';
 import { StreetAudio } from './audio.js';
 import { createCharacterRig, animateCharacterRig, createCharacterEnvironment, createContactShadow } from './character-rig.js';
 
@@ -18,7 +19,7 @@ const $=id=>document.getElementById(id);
 const audio=new StreetAudio();
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const colors=[0xdfff64,0x6fe4ed];
-const puppyRigs={maltese:createMalteseRig,'golden-retriever':createRetrieverRig};
+const proceduralRigs={maltese:createMalteseRig,'golden-retriever':createRetrieverRig,quokka:createQuokkaRig};
 const config={mode:'coop',fighters:[0,1],editing:0,map:'street',quality:matchMedia('(pointer:coarse)').matches?'low':'high'};
 let run=null, mode='menu', renderer, composer, scene, camera, rain, rainPositions;
 let lastTime=0, time=0, shake=0, freeze=0, announcementTime=0, previewVersion=0;
@@ -239,7 +240,7 @@ function makeActor(data,enemy=false) {
   else {label=document.createElement('div');label.className='floating-label revive-label';label.hidden=true;$('world-labels').appendChild(label);}
   const actor={root,visual,fallback,marker,contactShadow,label,telegraph:null,rig:null,loaded:false,data,removed:false};
   if(def.procedural) {
-    actor.rig=puppyRigs[def.id](characterEnvironment.texture);visual.add(actor.rig.group);actor.loaded=true;
+    actor.rig=proceduralRigs[def.id](characterEnvironment.texture,{quality:config.quality});visual.add(actor.rig.group);actor.loaded=true;
   } else if(!enemy) loadFighterModel(def.id).then(model=>{
     if(!model || actor.removed) return;
     try {
@@ -589,6 +590,9 @@ function setupMenu() {
   refreshRoster();
 }
 function makePortrait(def,container) {
+  if(def.portrait) {
+    const image=new Image();image.src=def.portrait;image.alt='';container.replaceChildren(image);return;
+  }
   if(def.procedural) {
     const image=new Image();image.src=`./crops_proc/${def.id}.svg?v=couple-1`;image.alt='';container.replaceChildren(image);return;
   }
@@ -617,6 +621,7 @@ function resize() {
 }
 function applyQuality() {
   const high=config.quality==='high';
+  for(const actor of [...previews,...actors.values()])actor.rig?.setQuality?.(config.quality);
   renderer.shadowMap.enabled=high;mainLight.castShadow=high;
   rain.geometry.setDrawRange(0,high?1800:550);
   scene.traverse(o=>{if(o.isMesh){for(const m of Array.isArray(o.material)?o.material:[o.material]){

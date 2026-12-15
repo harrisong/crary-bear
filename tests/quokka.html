@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Quokka — plush sculpt and animation study</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#eee8df;color:#40382d;font:14px system-ui,sans-serif}header{padding:18px 3%;display:flex;gap:18px;align-items:center;flex-wrap:wrap}h1{font-size:20px;margin:0}a{color:inherit}select,button{font:inherit;padding:8px;border:1px solid #b2a18d;background:#fffaf3;border-radius:5px}main{display:grid;grid-template-columns:minmax(0,3fr) minmax(160px,1fr);align-items:center}canvas{display:block;width:100%;touch-action:none}figure{margin:0 20px;text-align:center}figure img{max-width:100%;max-height:590px;object-fit:contain}figcaption{margin:12px;font-size:12px}#results{margin:20px 3%;white-space:pre-wrap;font-size:12px}.hint{margin:0 3%;font-size:12px}@media(max-width:650px){main{grid-template-columns:1fr}figure{display:none}}a:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid #835b31}
+  </style>
+  <script type="importmap">{"imports":{"three":"../vendor/three-0.160.0/build/three.module.min.js","three/addons/":"../vendor/three-0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+  <header><h1>Quokka / plush study</h1><a href="../">Back to game</a>
+    <label>View <select id="view"><option value="front">Front</option><option value="three-quarter">Three-quarter</option><option value="side">Side</option><option value="back">Back</option><option value="face">Face detail</option></select></label>
+    <label>Pose <select id="pose"><option value="idle">Idle</option><option value="walk">Walk</option><option value="light">Light attack</option><option value="heavy">Double-paw shove</option><option value="special">Special</option><option value="dodge">Dodge</option><option value="hurt">Hit reaction</option><option value="down">Downed</option></select></label>
+    <label>Fur <select id="quality"><option value="high">Full detail</option><option value="low">Performance</option></select></label><button id="pause">Freeze pose</button>
+  </header>
+  <main><canvas id="preview" aria-label="Interactive animated Quokka plush model"></canvas><figure><img src="../models/references/quokka-doll.jpg" alt="Supplied Quokka doll reference: fawn fur, full cheeks, cupped ears, smiling muzzle and paired dark paws"><figcaption>Supplied doll reference</figcaption></figure></main>
+  <p class="hint">Drag to orbit · Scroll to zoom · Every pose uses the same model and skeleton as the game.</p>
+  <pre id="results" role="status">Checking sculpt, fur attachment, deformation and independent co-op rigs…</pre>
+  <script type="module" src="./quokka.js"></script>
+</body>
+</html>

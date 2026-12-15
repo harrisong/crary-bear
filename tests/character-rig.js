@@ -34,7 +34,7 @@ try {
   for(const [index,def] of FIGHTERS.filter(def=>!def.procedural).entries()) {
     const {scene:source}=await loader.loadAsync(`../models/${def.id}_${asset==='original'?'painted':'refined'}.glb`);
     const rig=createCharacterRig(source,def,environment.texture),root=new THREE.Group();
-    root.position.x=(index-2)*2.6;root.add(rig.group);root.add(createContactShadow());scene.add(root);
+    root.position.x=(index-1.5)*2.6;root.add(rig.group);root.add(createContactShadow());scene.add(root);
     const data={def,x:0,z:0,hp:def.hp,moving:false,attack:null,dodge:0};
     const samples={};scene.updateMatrixWorld(true);rig.skeleton.update();
     for(const mesh of rig.meshes) {

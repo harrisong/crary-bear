@@ -20,7 +20,7 @@ export function skinPuppyGeometry(geometry,weightsAt) {
   return geometry;
 }
 
-export function createPuppySculpt({forms,weightsAt,resolution=64,extent=1.5,offsetY=1.25,outlineWidth=.022,polygons,analyticNormals=false}) {
+export function createPuppySculpt({forms,weightsAt,resolution=64,extent=1.5,offsetY=1.25,outlineWidth=.022,polygons,analyticNormals=false,modifyField=null}) {
   const shapes=forms.map(form=>({...form,cos:Math.cos(form.angle||0),sin:Math.sin(form.angle||0),unit:Math.min(...form.radius),spin:!!form.angle}));
   // Each form is skipped once its own lower bound (the max-norm under-estimates
   // the r-norm) can no longer reach the running distance through the smooth
@@ -36,7 +36,7 @@ export function createPuppySculpt({forms,weightsAt,resolution=64,extent=1.5,offs
       const shape=(Math.pow(px**f.round+py**f.round+pz**f.round,1/f.round)-1)*f.unit;
       distance=blend(distance,shape,f.join);
     }
-    return distance;
+    return modifyField?modifyField(distance,x,y,z):distance;
   }
   const budget=polygons||Math.max(50000,Math.round(resolution*resolution*14));
   const placeholder=new THREE.MeshBasicMaterial(),sculpt=new MarchingCubes(resolution,placeholder,false,false,budget);
